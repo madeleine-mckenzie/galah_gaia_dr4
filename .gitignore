@@ -1,0 +1,23 @@
+# Large data (symlink to $SCRATCH) and data products
+data
+data/
+*.parquet
+*.fits
+*.npz
+*.h5
+
+# Journal PDFs: keep locally on Sherlock only
+docs/papers/
+
+# Credentials
+.gaia_credentials
+*credentials*
+
+# Personal Claude Code notes
+CLAUDE.local.md
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+*.egg-info/
