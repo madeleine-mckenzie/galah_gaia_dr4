@@ -1,0 +1,54 @@
+{
+ "counts": {
+  "galah_rows": 917588,
+  "matched": 917578,
+  "matched_dr3_neighbourhood": 917179,
+  "matched_position": 399,
+  "unmatched": 10,
+  "unmatched_by_reason": {
+   "no_dr3_id;no_source_within_radius": 4,
+   "no_neighbourhood_candidate;position_unusable": 4,
+   "dr3_id_inconsistent;no_source_within_radius": 2
+  },
+  "same_id_as_dr3": 884060,
+  "n_candidates_hist": {
+   "0": 400,
+   "1": 830790,
+   "2": 80258,
+   "3": 5518,
+   "4": 441,
+   "5": 92,
+   "6": 37,
+   "7": 18,
+   "8": 6,
+   "9": 6,
+   "10": 7,
+   "11": 4,
+   "12": 2,
+   "13": 5,
+   "15": 1,
+   "16": 1,
+   "18": 1,
+   "20": 1
+  },
+  "best_not_probable_match": 4445,
+  "best_differs_from_nearest": 0,
+  "low_confidence": 2314,
+  "dr4_not_in_gaia_source": 387,
+  "dr4_shared_stars": 2,
+  "dr4_shared_sources": 1
+ },
+ "angular_distance_ratio": 0.9999999996976443,
+ "distance_pct_mas": [
+  0.144163116812706,
+  0.9779521107673673,
+  38.39950332641601,
+  111.6784517211945
+ ],
+ "abs_dg_pct": [
+  0.016805648803710938,
+  0.023987770080566406,
+  0.06112167358398435,
+  0.3777456054687929
+ ]
+}

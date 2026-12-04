@@ -1,0 +1,57 @@
+# GALAH DR4 -> Gaia DR4 crossmatch settings. Paths are relative to the repo root unless absolute;
+# environment variables are expanded.
+galah_input: inputs/galah_dr4_allstar_ID_ONLY.fits
+dr4_root: $OAK/data/gaia/dr4
+interim_dir: data/interim/xmatch
+output_dir: data/output
+
+# Input sanity checks (docs/galah_input_checks.md)
+input_checks:
+  # a DR3 id is "far" from its row's ra/dec if the centre of its level-12 HEALPix cell
+  # (source_id >> 35) is more than this from (ra, dec)
+  id_position_far_arcmin: 5.0
+  # if at least this fraction of a field's rows (sobject_id // 1000) are far, the field's
+  # positions are judged wrong and its ids kept; otherwise the far rows' ids are judged wrong
+  bad_position_field_fraction: 0.8
+  # ...but only fields with at least this many rows can be judged (a 1-row field says nothing)
+  min_field_rows: 10
+
+# Choosing the best DR4 counterpart among dr3_neighbourhood candidates, in this order:
+#   1. probable_match (ESA flag) true first
+#   2. smallest angular_distance
+#   3. smallest |magnitude_difference|
+best_candidate_order: [probable_match, angular_distance, abs_magnitude_difference]
+
+# An id match whose chosen candidate is NOT flagged probable_match is marked low_confidence if
+# |magnitude_difference| or angular_distance exceeds these. (Probable matches: |dmag| 99.9th pct
+# 0.22 mag, distance <= 60 mas; checked 2026-12-03 on the full scan.) Flag only, nothing dropped.
+low_confidence:
+  max_abs_magnitude_difference: 0.3
+  max_angular_distance_mas: 100.0
+
+# Position fallback for rows with no usable DR3 id (or no neighbourhood candidate) but a
+# trustworthy position. The GALAH ra/dec are NOT Gaia DR3 J2016.0 positions (despite the FITS header):
+# they agree with the 2MASS designations (median 0.13", 90% < 0.3") and a fit against DR4 proper
+# motions puts their epoch at ~2001.7 (docs/galah_input_checks.md). So DR4 positions (J2017.5) are
+# moved back to J2000.0 with DR4 proper motions, and the radius allows for 2MASS-level scatter.
+position_match:
+  radius_arcsec: 2.0
+  galah_epoch: 2000.0
+  dr4_epoch: 2017.5
+  # position matches with |G(GALAH file) - G(DR4)| above this are flagged low_confidence
+  max_abs_g_diff: 0.3
+  # DR4 duplicates (datamodel, all_source_astrometry): quality_flag bit 3 marks the loser of a duplication
+  # (DR4 duplicity criterion 0.12"); astrometric_duplicate_source_id names the preferred entry. Losers are
+  # skipped when their preferred entry is also within the radius, and recorded as dr4_duplicate_loser_*.
+  duplicate_loser_bit: 3
+
+# Columns fetched for every DR4 candidate (for validation)
+gaia_source_columns: [source_id, ra, dec, pmra, pmdec, parallax, phot_g_mean_mag, bp_rp, ruwe,
+                      astrometry_origin]
+all_source_astrometry_columns: [source_id, ra, dec, pmra, pmdec, parallax, ruwe, in_gaia_source,
+                                duplicated_source, astrometric_duplicate_source_id, quality_flag,
+                                spurious_class, astro_pipeline]
+all_source_photometry_columns: [source_id, phot_g_mean_mag, bp_rp]
+
+# Slurm job array over mirror regions
+n_tasks: 60

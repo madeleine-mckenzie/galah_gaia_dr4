@@ -21,3 +21,6 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 *.egg-info/
+
+# Job logs (hostnames, noisy)
+logs/
