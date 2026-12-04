@@ -1,0 +1,123 @@
+"""Final consistency checks over all output products. Prints one line per check; exits 1 if any fails.
+
+Checks: match table (rows, unique ids, int64 ids, method counts, clean provenance); every table file
+(sidecar row count, stars are matched stars, each row's id equals that star's match, one-to-one tables
+unique per star, pair roles consistent, int64 ids); counts table against the files; flags; coverage of
+gaia_source and all_source against the match table; JSON sidecars present and from a clean commit.
+
+Usage: python scripts/final_checks.py
+"""
+import json, pathlib, sys
+import numpy as np, pandas as pd, pyarrow as pa, pyarrow.parquet as pq
+from galah_dr4x.common import REPO, load_config, path, read_parquet_pd
+
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append(bool(ok))
+    print(f"[{'PASS' if ok else 'FAIL'}] {name}" + (f": {detail}" if detail else ""), flush=True)
+
+
+def side(f):
+    return json.loads(pathlib.Path(str(f) + ".json").read_text())
+
+
+def main():
+    cfg = load_config()
+    out = path(cfg["output_dir"])
+    tdir = out / cfg["tables"]["output_subdir"]
+    mf = out / "galah_dr4_gaia_dr4_match.parquet"
+    m = read_parquet_pd(mf)
+    ms = side(mf)
+    check("match: 917,588 rows, sobject_id unique", len(m) == 917588 and m.sobject_id.is_unique, f"{len(m):,}")
+    check("match: id columns int64", pq.read_schema(mf).field("gaiadr4_source_id").type == pa.int64()
+          and pq.read_schema(mf).field("gaiadr3_source_id").type == pa.int64())
+    vc = m.match_method.value_counts().to_dict()
+    matched = m.gaiadr4_source_id.notna()
+    check("match: methods add up", vc.get("dr3_neighbourhood", 0) + vc.get("position", 0) == matched.sum()
+          and vc.get("none", 0) == (~matched).sum(), str(vc))
+    check("match: every unmatched star has a reason", (m.loc[~matched, "unmatched_reason"].fillna("") != "").all())
+    check("match: written from a clean commit", ms["git"]["dirty"] is False, ms["git"]["commit"][:7])
+    fits = out / "galah_dr4_gaia_dr4_match.fits"
+    if fits.exists():
+        from astropy.io import fits as F
+        with F.open(fits, memmap=True) as h:
+            n_fits = len(h[1].data)
+        check("match FITS: same row count and commit as Parquet",
+              n_fits == len(m) and side(fits)["git"]["commit"] == ms["git"]["commit"],
+              f"FITS rows {n_fits:,}, commit {side(fits)['git']['commit'][:7]}")
+    star_id = m.loc[matched].set_index("sobject_id").gaiadr4_source_id.astype(np.int64)
+
+    files = sorted(tdir.glob("*.parquet"))
+    check("tables: 46 files", len(files) == 46, str(len(files)))
+    commits = set()
+    per_table_rows = {}
+    for f in files:
+        t = f.name[:-len(".parquet")]
+        s = side(f)
+        commits.add(s["git"]["commit"])
+        sch = pq.read_schema(f)
+        cols = ["sobject_id", "gaiadr4_source_id", "galah_role", "source_id"] + (
+            ["source_id_secondary"] if "source_id_secondary" in sch.names else [])
+        d = read_parquet_pd(f, columns=cols)
+        per_table_rows[t] = d.sobject_id.value_counts()
+        bad = []
+        if len(d) != s["rows"]:
+            bad.append(f"sidecar rows {s['rows']} != {len(d)}")
+        if not all(sch.field(c).type == pa.int64() for c in ["sobject_id", "gaiadr4_source_id"]):
+            bad.append("id dtype")
+        if not d.sobject_id.isin(star_id.index).all():
+            bad.append("rows for unmatched/unknown stars")
+        exp = d.sobject_id.map(star_id)
+        if not (d.gaiadr4_source_id.astype(np.int64) == exp).all():
+            bad.append("gaiadr4_source_id != match")
+        src = d.galah_role == "source"
+        if not (d.loc[src, "source_id"].astype("Int64") == d.loc[src, "gaiadr4_source_id"]).all():
+            bad.append("source rows: source_id != gaiadr4_source_id")
+        if (~src).any():
+            sec = d.loc[~src]
+            if "source_id_secondary" not in d or not (sec.galah_role == "secondary").all() or not (
+                    sec.source_id_secondary.astype("Int64") == sec.gaiadr4_source_id).all():
+                bad.append("secondary rows inconsistent")
+        if s.get("max_rows_per_star", 1) == 1 and not d.sobject_id.is_unique:
+            bad.append("one-to-one table has repeated stars")
+        check(f"table {t}", not bad, "; ".join(bad) or f"{len(d):,} rows, {d.sobject_id.nunique():,} stars")
+    check("tables: all from one commit", len(commits) == 1, ", ".join(c[:7] for c in commits))
+
+    cf = out / "galah_dr4_gaia_dr4_table_counts.parquet"
+    c = read_parquet_pd(cf).set_index("sobject_id")
+    ok = len(c) == len(m) and set(c.columns) == {f"n_{t}" for t in per_table_rows}
+    for t, vc_ in per_table_rows.items():
+        ok &= (c[f"n_{t}"].reindex(vc_.index) == vc_).all() and c[f"n_{t}"].sum() == vc_.sum()
+    check("counts table matches the table files", ok)
+
+    g = read_parquet_pd(tdir / "gaia_source.parquet", columns=["sobject_id"])
+    in_gs = m.loc[matched, "dr4_in_gaia_source"]
+    gs_expected = set(m.loc[matched & (in_gs.reindex(m.index) != False), "sobject_id"])  # noqa: E712
+    check("gaia_source has exactly the stars whose counterpart is in gaia_source",
+          set(g.sobject_id) == gs_expected, f"{len(g):,} vs {len(gs_expected):,}")
+    a = set(read_parquet_pd(tdir / "all_source_astrometry.parquet", columns=["sobject_id"]).sobject_id)
+    special = set()
+    for t in ["gaia_source_environment", "crowded_field_source"]:
+        if (tdir / f"{t}.parquet").exists():
+            special |= set(read_parquet_pd(tdir / f"{t}.parquet", columns=["sobject_id"]).sobject_id)
+    allm = set(m.loc[matched, "sobject_id"])
+    check("every matched star is in all_source or a SEA/crowded-field table",
+          (a | special) >= allm and not (a & special), f"all_source {len(a):,}, SEA/CF only {len(special):,}")
+
+    v = read_parquet_pd(tdir / "vari_classifier_result.parquet", columns=["sobject_id", "is_primary"])
+    check("vari_classifier_result: one is_primary per star", (v.groupby("sobject_id").is_primary.sum() == 1).all())
+    n = read_parquet_pd(tdir / "nss_two_body_orbit.parquet", columns=["sobject_id", "adopted_in_gaia_source"])
+    k = n.groupby("sobject_id").adopted_in_gaia_source.sum()
+    gs = read_parquet_pd(tdir / "gaia_source.parquet", columns=["sobject_id", "astrometry_origin"]).set_index("sobject_id")
+    want = set(gs.index[gs.astrometry_origin == "nss_two_body_orbit"])
+    check("nss_two_body_orbit: one adopted row exactly for stars with astrometry_origin nss_two_body_orbit",
+          k.max() <= 1 and set(k.index[k == 1]) == want, f"{(k == 1).sum():,} vs {len(want):,}")
+
+    print(f"\n{sum(results)}/{len(results)} checks passed")
+    sys.exit(0 if all(results) else 1)
+
+
+if __name__ == "__main__":
+    main()
