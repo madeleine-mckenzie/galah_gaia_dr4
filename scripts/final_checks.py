@@ -35,10 +35,13 @@ def main():
           and pq.read_schema(mf).field("gaiadr3_source_id").type == pa.int64())
     vc = m.match_method.value_counts().to_dict()
     matched = m.gaiadr4_source_id.notna()
-    check("match: methods add up", vc.get("dr3_neighbourhood", 0) + vc.get("position", 0) == matched.sum()
+    check("match: methods add up", vc.get("dr3_neighbourhood", 0) + vc.get("position", 0) + vc.get("manual", 0) == matched.sum()
           and vc.get("none", 0) == (~matched).sum(), str(vc))
     check("match: every unmatched star has a reason", (m.loc[~matched, "unmatched_reason"].fillna("") != "").all())
     check("match: written from a clean commit", ms["git"]["dirty"] is False, ms["git"]["commit"][:7])
+    man = {int(d["sobject_id"]): int(d["gaiadr4_source_id"]) for d in cfg["position_match"].get("manual") or []}
+    mm_ = m[m.match_method == "manual"].set_index("sobject_id").gaiadr4_source_id
+    check("match: manual matches as configured", {k: int(v) for k, v in mm_.items()} == man, str(man))
     fits = out / "galah_dr4_gaia_dr4_match.fits"
     if fits.exists():
         from astropy.io import fits as F
@@ -115,6 +118,35 @@ def main():
     check("nss_two_body_orbit: one adopted row exactly for stars with astrometry_origin nss_two_body_orbit",
           k.max() <= 1 and set(k.index[k == 1]) == want, f"{(k == 1).sum():,} vs {len(want):,}")
 
+    nf = out / "galah_dr4_gaia_dr4_neighbours.parquet"
+    if nf.exists():
+        nb = read_parquet_pd(nf)
+        check("neighbours: one row per GALAH star", len(nb) == len(m) and nb.sobject_id.is_unique
+              and set(nb.sobject_id) == set(m.sobject_id))
+        same = nb.set_index("sobject_id").gaiadr4_source_id.astype("Int64").reindex(m.sobject_id).fillna(-1).to_numpy() \
+            == m.gaiadr4_source_id.astype("Int64").fillna(-1).to_numpy()
+        check("neighbours: counterpart ids equal the match table", same.all())
+        check("neighbours: possible_blend null exactly where target_g is null",
+              (nb.possible_blend.isna() == nb.target_g.isna()).all(),
+              f"{int(nb.possible_blend.fillna(False).sum()):,} flagged")
+        b = read_parquet_pd(out / "galah_dr4_gaia_dr4_blends.parquet")
+        bm = b.merge(m[["sobject_id", "gaiadr4_source_id"]], on="sobject_id", how="left", suffixes=("", "_m"))
+        check("blends: stars and counterpart ids match the match table",
+              (bm.gaiadr4_source_id == bm.gaiadr4_source_id_m).all())
+        check("blends: no self pairs, within max radius, unique pairs",
+              (b.nb_source_id.astype("Int64") != b.gaiadr4_source_id).fillna(True).all()
+              and (b.sep_arcsec <= cfg["neighbours"]["max_radius_arcsec"] + 1e-9).all()
+              and not b.dropna(subset=["nb_source_id"]).duplicated(["sobject_id", "nb_source_id"]).any(), f"{len(b):,} rows")
+        nbn = nb.set_index("sobject_id")
+        r5 = f"nb_n_r{cfg['neighbours']['max_radius_arcsec']:g}".replace(".", "p")
+        cnt = b.groupby("sobject_id").size()
+        check("blends: row counts equal nb_n at max radius", (nbn[r5].reindex(cnt.index) == cnt).all()
+              and int(nbn[r5].fillna(0).sum()) == len(b))
+        # regression: the manually identified star and its 2.45" companion
+        t = b[(b.sobject_id == 140117002101371) & (b.nb_source_id == 3125604592165173888)]
+        check("blends: 06450285+0039450 flagged with its 2.45\" companion",
+              len(t) == 1 and abs(float(t.sep_arcsec.iloc[0]) - 2.45) < 0.05
+              and bool(nbn.loc[140117002101371, "possible_blend"]))
     print(f"\n{sum(results)}/{len(results)} checks passed")
     sys.exit(0 if all(results) else 1)
 

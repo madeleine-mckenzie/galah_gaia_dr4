@@ -18,6 +18,9 @@ Rules (config/xmatch.yaml):
                   Stars whose GALAH position is unusable (position_bad) but whose DR3 id is valid and has no
                   neighbourhood candidate are position-matched at their DR3 position instead (DR3 mirror,
                   epoch dr3_epoch), if dr3_position_when_position_bad. Column pos_centre says which was used.
+  manual          position_match.manual: stars identified by hand (with the evidence in reason). The position
+                  search uses that entry's radius and must find the given DR4 id inside it; match_method
+                  'manual', reason in manual_reason. Used for 06450285+0039450 (docs/unmatched_stars.md).
   low_confidence  id match whose chosen candidate is not probable_match and has |dmag| or distance
                   above the low_confidence thresholds (or no dmag). Flag only.
   shared          a DR4 source that is the best match of more than one GALAH star is flagged on every
@@ -59,7 +62,7 @@ def rank_candidates(c):
 def position_match(stars, root, cfg):
     """Nearest DR4 source (all_source_astrometry) to each star within radius, after epoch propagation."""
     pmc = cfg["position_match"]
-    rad = pmc["radius_arcsec"]
+    rad = float(stars["radius"].max())  # per-star radius (manual entries may be larger)
     # stars carry their own epoch (GALAH/2MASS position or DR3 position)
     hp = HEALPix(nside=2**12, order="nested")
     asa_dir = root / M.TABLES["AllSourceAstrometry"]
@@ -125,7 +128,7 @@ def position_match(stars, root, cfg):
             sep = SkyCoord(s.ra * u.deg, s.dec * u.deg).separation(SkyCoord(ra2 * u.deg, de2 * u.deg)).arcsec
             near.loc[t.index, "sep_arcsec"] = sep
             o = np.argsort(sep)
-            inside = sep <= rad
+            inside = sep <= s.radius
             rec["pos_n_within_radius"] = int(inside.sum())
             rec["pos_nearest_arcsec"] = float(sep[o[0]])
             rec["pos_second_arcsec"] = float(sep[o[1]]) if len(o) > 1 else np.nan
@@ -134,6 +137,11 @@ def position_match(stars, root, cfg):
                 # nearest non-loser inside the radius; a duplication loser only if no preferred entry is
                 ok = inside & ~loser
                 pick = np.flatnonzero(ok)[np.argmin(sep[ok])] if ok.any() else o[0]
+                if pd.notna(s.force_id):  # manual identification: must be inside the radius
+                    hit = np.flatnonzero(inside & (t.source_id.values == int(s.force_id)))
+                    assert len(hit) == 1, f"manual id {s.force_id} not within {s.radius}\" of {s.sobject_id}"
+                    pick = hit[0]
+                    rec["pos_forced"] = True
                 chosen = int(t.source_id.iloc[pick])
                 rec["pos_source_id"] = chosen
                 rec["pos_chosen_is_duplicate_loser"] = bool(loser[pick])
@@ -249,6 +257,16 @@ def main():
         stars = pd.concat([stars, d3s[["sobject_id", "ra", "dec"]].assign(
             epoch=cfg["position_match"]["dr3_epoch"], pos_centre="dr3")], ignore_index=True)
     assert stars.sobject_id.is_unique
+    stars["radius"] = float(cfg["position_match"]["radius_arcsec"])
+    stars["force_id"] = pd.array([pd.NA] * len(stars), dtype="Int64")
+    manual = {int(d["sobject_id"]): d for d in cfg["position_match"].get("manual") or []}
+    out["manual_reason"] = pd.Series(pd.NA, index=out.index, dtype=object)
+    for sid, d in manual.items():
+        k = stars.index[stars.sobject_id == sid]
+        assert len(k) == 1, f"manual match {sid} is not a position-fallback star"
+        stars.loc[k, "radius"] = float(d["radius_arcsec"])
+        stars.loc[k, "force_id"] = int(d["gaiadr4_source_id"])
+        out.loc[sid, "manual_reason"] = d["reason"]
     out["pos_centre"] = stars.set_index("sobject_id")["pos_centre"].reindex(out.index)
     print(f"position match for {len(stars)} stars", flush=True)
     assert len(stars) < 5000, "unexpectedly many stars need a position match"
@@ -265,6 +283,10 @@ def main():
         got = pres["pos_source_id"].dropna().astype(np.int64)
         out.loc[got.index, "gaiadr4_source_id"] = got.astype("Int64").values
         out.loc[got.index, "match_method"] = "position"
+        if "pos_forced" in pres:
+            forced = pres.index[pres["pos_forced"].fillna(False).astype(bool)]
+            assert set(forced) == set(manual), "a manual match was not applied"
+            out.loc[forced, "match_method"] = "manual"
     if len(near):
         near.to_parquet(idir / "position_candidates.parquet", index=False)
         write_sidecar(idir / "position_candidates.parquet", rows=len(near), position_match=cfg["position_match"])
@@ -286,7 +308,7 @@ def main():
     for col in dr4cols:
         out[col] = best[col].reindex(out.index).where(viaid)
     out["match_sep_arcsec"] = best["sep_galah_pos_arcsec"].reindex(out.index).where(viaid)
-    posm = out.match_method == "position"
+    posm = out.match_method.isin(["position", "manual"])
     if posm.any():
         want = pd.DataFrame({"sobject_id": out.index[posm],
                              "source_id": out.loc[posm, "gaiadr4_source_id"].astype(np.int64).values})
@@ -303,7 +325,7 @@ def main():
     out["g_diff_galah_minus_dr4"] = out.phot_g_mean_mag - out.dr4_phot_g_mean_mag.astype(float)
     out["same_id_as_dr3"] = (out.gaiadr4_source_id == out.gaiadr3_source_id).astype("boolean")
     # position matches: flag when the DR4 G does not agree with the GALAH-file G
-    posm = out.match_method == "position"
+    posm = out.match_method.isin(["position", "manual"])
     # DR4 duplicates: the preferred entry may lack photometry while its duplication loser has it
     out["dr4_duplicate_loser_source_id"] = out["pos_duplicate_loser_source_id"].astype("Int64") if "pos_duplicate_loser_source_id" in out else pd.array([pd.NA] * len(out), dtype="Int64")
     out["dr4_duplicate_loser_phot_g_mean_mag"] = np.nan
@@ -334,6 +356,7 @@ def main():
         "matched": int(m.sum()),
         "matched_dr3_neighbourhood": int((out.match_method == "dr3_neighbourhood").sum()),
         "matched_position": int((out.match_method == "position").sum()),
+        "matched_manual": int((out.match_method == "manual").sum()),
         "unmatched": int((out.match_method == "none").sum()),
         "unmatched_by_reason": out.loc[out.match_method == "none", "unmatched_reason"].value_counts().to_dict(),
         "same_id_as_dr3": int(out.same_id_as_dr3.fillna(False).sum()),

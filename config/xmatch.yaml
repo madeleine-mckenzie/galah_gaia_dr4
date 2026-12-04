@@ -48,6 +48,12 @@ position_match:
   # position-match at the DR3 gaia_source position (epoch J2016.0) instead (4 stars in the April-2021 fields)
   dr3_position_when_position_bad: true
   dr3_epoch: 2016.0
+  # stars identified by hand; evidence in docs/unmatched_stars.md. match_method = 'manual'
+  manual:
+    - sobject_id: 140117002101371          # 2MASS 06450285+0039450; GALAH DR3 id is wrong (shared with Checked_No_2MASS)
+      gaiadr4_source_id: 3125604523445696896
+      radius_arcsec: 2.5                   # the source is 2.10" from the 2MASS position
+      reason: "G and BP-RP in the GALAH file equal DR3 3125604523445696896 to 1 mmag; DR4 differs by the sample-wide offsets. Probably blended with 3125604592165173888 (2.45 arcsec, 0.8 mag fainter, common pm). docs/unmatched_stars.md"
 
 # Columns fetched for every DR4 candidate (for validation)
 gaia_source_columns: [source_id, ra, dec, pmra, pmdec, parallax, phot_g_mean_mag, bp_rp, ruwe,
@@ -71,3 +77,14 @@ tables:
     nss_two_body_orbit:                   # adopted_in_gaia_source (rule derived from the data; see script)
       tie_order: [Orbital, AstroSpectroSB1, OrbitalAlternative]
       known_issue_types: [OrbitalPoorlyConstrained, AstroSpectroSB2]   # https://www.cosmos.esa.int/web/gaia/dr4-known-issues
+
+# Step 5: DR4 neighbours of every matched star and the possible_blend flag (scripts/neighbours.py,
+# neighbours_assemble.py). Our choices, not from a paper: GALAH fibres (2dF/HERMES) are ~2" across and typical
+# AAT seeing is 1.5-2", so light from stars within ~3" can enter the fibre.
+neighbours:
+  n_tasks: 20
+  max_radius_arcsec: 5.0
+  radii_arcsec: [2.0, 3.0, 5.0]
+  blend_radius_arcsec: 3.0          # must be one of radii_arcsec
+  blend_min_flux_ratio: 0.1         # possible_blend: neighbours within blend_radius add >= 10% of the target's G flux
+  sea_dedupe_arcsec: 0.1            # drop a SEA component this close to an all_source neighbour of the same target

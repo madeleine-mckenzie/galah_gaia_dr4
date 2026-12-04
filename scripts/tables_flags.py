@@ -23,7 +23,7 @@ Usage: python scripts/tables_flags.py
 """
 import argparse, datetime, json, os, pathlib, sys
 import numpy as np, pandas as pd, pyarrow as pa, pyarrow.parquet as pq
-from galah_dr4x.common import git_state, load_config, path, read_parquet_pd, write_sidecar
+from galah_dr4x.common import REPO, git_state, load_config, path, read_parquet_pd, write_sidecar
 
 
 def rewrite_with_column(f, name, values, info):
@@ -119,6 +119,27 @@ def counts(cfg, tdir, out):
     return len(res), res.shape[1] - 1
 
 
+def write_summary_section(rep, counts_file):
+    """Append (or replace) the flags section of reports/tables/summary.md, which tables_assemble.py rewrites."""
+    f = REPO / "reports/tables/summary.md"
+    head = "## Row-selection flags (scripts/tables_flags.py)"
+    text = f.read_text().split("\n" + head)[0].rstrip("\n")
+    v, n = rep
+    br = n["by_rule"]
+    sec = f"""
+{head}
+
+- `vari_classifier_result.is_primary`: the `Ovr` classifier row, one per star ({v['stars']:,} stars).
+- `nss_two_body_orbit.adopted_in_gaia_source`: the solution gaia_source's astrometry comes from
+  ({n['true_rows']:,} stars, = all stars with astrometry_origin nss_two_body_orbit): {br['equal_astrometry']:,} by exact
+  equality of parallax/pmra/pmdec, {br['known_issue_no_gs_parallax']:,} by the DR4 known issue (gaia_source has no
+  parallax/pm for OrbitalPoorlyConstrained/AstroSpectroSB2: the single row of that type), {br['none']} without one.
+- nss_masses, nss_multiple_orbits, all_source_match, nss_resolved_pair, optical_pair: no flag (no single natural row).
+- Rows per star for every table: `{counts_file.name}` (`n_<table>`).
+"""
+    f.write_text(text + "\n" + sec)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="config/xmatch.yaml")
@@ -130,6 +151,7 @@ def main():
     rep = [classifier_flag(tdir, fl["vari_classifier_result"]), nss_adopted_flag(tdir, fl["nss_two_body_orbit"])]
     out = path(cfg["output_dir"]) / "galah_dr4_gaia_dr4_table_counts.parquet"
     nrow, ncol = counts(cfg, tdir, out)
+    write_summary_section(rep, out)
     print(json.dumps(rep, indent=1))
     print(f"wrote {out}: {nrow} stars x {ncol} tables")
 

@@ -116,7 +116,7 @@ total size {s.size_mb.sum() / 1000:.2f} GB (Parquet, zstd). Files: `{cfg['output
 Each file: `sobject_id`, `gaiadr4_source_id`, `galah_role`, then the table's own columns, unchanged.
 
 - one-to-one: {(s.kind == 'one-to-one').sum()} tables; one-to-many: {(s.kind == 'one-to-many').sum()}; no GALAH rows: {(s.kind == 'no GALAH rows').sum()}
-- one-to-many tables keep **all** rows; primary-row rules are still to be agreed (no `is_primary` yet).
+- one-to-many tables keep **all** rows; row-selection flags: see the section written by `scripts/tables_flags.py` below.
 
 {s[['table', 'kind', 'rows', 'galah_stars', 'frac_galah', 'stars_multi', 'max_rows_per_star', 'secondary_rows', 'n_columns', 'list_columns', 'size_mb']].to_markdown(index=False)}
 """

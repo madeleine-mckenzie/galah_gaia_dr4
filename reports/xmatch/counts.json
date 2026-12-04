@@ -1,13 +1,12 @@
 {
  "counts": {
   "galah_rows": 917588,
-  "matched": 917578,
+  "matched": 917582,
   "matched_dr3_neighbourhood": 917179,
-  "matched_position": 399,
-  "unmatched": 10,
+  "matched_position": 403,
+  "unmatched": 6,
   "unmatched_by_reason": {
    "no_dr3_id;no_source_within_radius": 4,
-   "no_neighbourhood_candidate;position_unusable": 4,
    "dr3_id_inconsistent;no_source_within_radius": 2
   },
   "same_id_as_dr3": 884052,
@@ -34,10 +33,10 @@
   "best_not_probable_match": 4445,
   "best_differs_from_nearest": 0,
   "low_confidence": 2108,
-  "dr4_not_in_gaia_source": 387,
+  "dr4_not_in_gaia_source": 391,
   "dr4_shared_stars": 2,
   "dr4_shared_sources": 1,
-  "position_with_duplicate_loser": 385,
+  "position_with_duplicate_loser": 389,
   "position_chosen_is_duplicate_loser": 0,
   "position_low_confidence": 0
  },
