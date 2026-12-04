@@ -40,16 +40,22 @@ units and descriptions shown in TOPCAT):
   optical pairs, blend flag, and `binary_evidence` (which Gaia binary products flag the star; 217,036 stars have
   at least one). No thresholds are applied to raw values such as RUWE: choose your own.
 
-**TOPCAT joins:** GALAH has 917,588 spectra; `gaia_source` has rows for 917,192 (5 are unmatched, 391 have
-counterparts only in `all_source`). Join on `sobject_id` with "All from 1" to keep every GALAH star.
+**`tables/gaia_source` has one row per GALAH spectrum (917,588)**, so a join on `sobject_id` matches every star.
+`row_origin` says where a row comes from: `gaia_source` (ESA's row, 917,192); `all_source: DR4 duplicate pair`
+(391 counterparts that ESA's gaia_source does not contain, mostly DR3 binaries / close pairs: astrometry, RUWE and
+IPD diagnostics from the preferred entry, photometry and RV from the duplicate entry, other columns blank;
+`dr4_duplicate_source_id`, `photometry_source_id`); `no DR4 counterpart` (5 blank rows). Other tables keep only
+stars that have rows in them: join those with "All from 1".
 
 **Be aware of**
 1. **9,855 stars have no parallax or proper motion in `gaia_source`** (DR4 known issue for two binary
    solution types). Take them from `tables/nss_two_body_orbit.parquet`, row with `adopted_in_gaia_source`.
 2. **RUWE is null for ~155k stars** whose astrometry comes from a binary or source-environment solution.
    Don't use `ruwe` alone as a quality cut.
-3. **391 counterparts are not in `gaia_source`** (DR4 duplicate pairs), and 190 exist only in the
-   source-environment / crowded-field lists. `match_method`, `dr4_in_gaia_source` and `dr4_astrometry_origin` say which.
+3. **391 counterparts are not in ESA's `gaia_source`** (DR4 duplicate pairs, likely binaries): our `gaia_source`
+   file fills them from `all_source` (`row_origin`), and they are flagged `dr4_duplicate_pair` in the dynamics table.
+   190 more counterparts come from the source-environment lists. `match_method`, `dr4_in_gaia_source` and
+   `dr4_astrometry_origin` in the match table say which.
 4. **Some tables have several rows per star** (binary solutions, classifiers, pairs). Flags pick one where
    that makes sense (`adopted_in_gaia_source`, `is_primary`); see [docs/dr4_tables.md](docs/dr4_tables.md#rows-per-star).
 5. **Blends.** `possible_blend` uses thresholds we chose (≥10% of the star's flux within 3"), not a paper's.
@@ -128,7 +134,8 @@ Download (from your own computer):
   solution (~155k matched stars): do not use `ruwe` alone as a quality cut.
 - **Not every counterpart is in gaia_source or all_source.** ~390 are DR4 duplicate pairs present only in
   all_source; 190 are source-environment / crowded-field sources present only in those tables
-  (`dr4_astrometry_origin`). `tables/gaia_source.parquet` therefore has fewer stars than are matched.
+  (`dr4_astrometry_origin`). `tables/gaia_source.parquet` adds rows for the duplicate pairs (filled from
+  all_source) and blank rows for unmatched spectra; `row_origin` marks them (`scripts/gaia_source_fill.py`).
 - **Ids:** Gaia source_ids exceed float64 precision. Read Parquet with nullable Int64 (pandas
   `types_mapper`, or `galah_dr4x.common.read_parquet_pd`); `pyarrow.to_pandas()` on an id column with
   nulls silently rounds ids.

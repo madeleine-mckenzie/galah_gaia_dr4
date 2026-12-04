@@ -8,7 +8,9 @@ including after resuming from a summary.
   with README, docs, reports and `SHA256SUMS`, all checksums verified 2026-12-04).
   Download: `rsync -avP mm104@dtn.sherlock.stanford.edu:/home/users/mm104/galah_gaia_dr4_output/ ./galah_gaia_dr4_output/`
 - Dynamics + binarity table `galah_dr4_gaia_dr4_dynamics_binarity` (Parquet + FITS), 2026-12-04.
-- `scripts/final_checks.py`: **70/70 checks passed** (logs/dynamics-*.out); before the dynamics table: 63/63 (2026-12-04, logs/drop_tables-*.out; fewer checks than before
+- `tables/gaia_source` filled to one row per GALAH spectrum (`scripts/gaia_source_fill.py`, `row_origin`); dynamics
+  table flags `dr4_duplicate_pair`. Pipeline readers use ESA rows via `common.read_gaia_source_pd`.
+- `scripts/final_checks.py`: **72/72 checks passed** (logs/fill-*.out) (2026-12-04, logs/drop_tables-*.out; fewer checks than before
   because there are 5 fewer tables).
 - FITS copies of every product: `$SCRATCH/galah_gaia_dr4/output_fits/` (6.9 GB, 41 tables, own SHA256SUMS; not in $HOME,
   which has no room). Download: `rsync -avP mm104@dtn.sherlock.stanford.edu:/scratch/users/mm104/galah_gaia_dr4/output_fits/ ./galah_gaia_dr4_fits/`
@@ -64,6 +66,8 @@ mapping in tables_extract.py: task = index of region in the sorted union of labe
    that coincide with an all_source neighbour dropped.
 
 ## Gotchas learned
+- pandas turns a list of ints with None (or a concat with an all-None frame) into float64: Gaia ids get rounded.
+  Build id columns from Python ints (object dtype) or Arrow directly; gaia_source_fill.py asserts this.
 - The mirror's Parquet files carry an `IVOA.VOTable-Parquet.content` header that TOPCAT indexes by column
   position: any added column needs a FIELD (`common.fix_votable_meta`). pandas/pyarrow ignore it, so only a
   header check catches this. The mirror's nss_acceleration_astro header is invalid XML (`<Fg>`).
