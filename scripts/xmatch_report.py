@@ -126,7 +126,8 @@ def main():
     gb = np.arange(2, 20.01, 0.5)
     fig, axs = plt.subplots(1, 2, figsize=(10, 4), sharex=True)
     d = m.loc[viaid, "match_angular_distance_mas"].astype(float).values
-    hb = hexdens(axs[0], g, np.log10(np.clip(d, 1e-3, None)), (70, 50))
+    hb0 = hexdens(axs[0], g, np.log10(np.clip(d, 1e-3, None)), (70, 50))
+    fig.colorbar(hb0, ax=axs[0], label="stars")
     cc, q, _ = running(g, np.log10(np.clip(d, 1e-3, None)), gb)
     axs[0].plot(cc, q[1], color=C2, label="median"); axs[0].plot(cc, q[0], color=C2, lw=1, alpha=.6, label="16th / 84th pct")
     axs[0].plot(cc, q[2], color=C2, lw=1, alpha=.6)
@@ -139,7 +140,7 @@ def main():
     axs[1].axhline(0, color=TEXT2, lw=0.6)
     axs[1].set_ylabel("G(DR3, from GALAH file) - G(DR4) [mag], clipped to ±1")
     axs[1].set_xlabel("GALAH-supplied G (DR3) [mag]"); axs[1].set_title("Magnitude difference vs G")
-    fig.colorbar(hb, ax=axs, label="stars", shrink=0.9)
+    fig.colorbar(hb, ax=axs[1], label="stars")  # one colour bar per panel: the two log scales differ
     figs["vsg"] = save(fig, figdir, "03_distance_and_dg_vs_G.png")
 
     # 4. magnitude difference vs colour -------------------------------------------------------------

@@ -15,29 +15,34 @@
      quality_flag-bit-3 loser), and neither entry is in gaia_source. The match points to the preferred
      entry; the loser is in `dr4_duplicate_loser_*`.
 4. Report: `scripts/investigate_no_candidate.py`, `scripts/xmatch_report.py` -> `reports/xmatch/`.
-
-## Running (submitted 2026-12-03 ~17:20 PST)
-- Step 4a extraction: array job 54612315 (60 tasks, kipac) -> data/interim/xmatch/tables/full/
-- Step 4b assembly: job 54612316 (starts only if every array task succeeds, afterok)
-  -> data/output/tables/<table>.parquet + reports/tables/summary.md
-- Check: `squeue --me`; `sacct -j 54612315 -o JobID,State,Elapsed,MaxRSS`; logs/tb_extract-*.out,
-  logs/tb_assemble-*.out. If any task fails, the assembly never starts: find the cause in that task's
-  log, rerun only that task (`sbatch --array=<i> slurm/tables_extract.sbatch`), then submit the assembly.
-- data/output/tables/ and reports/tables/ currently hold a 2-region TEST (8 tables). The assembly
-  overwrites them.
-- Download when done (from a laptop):
-  `rsync -avP mm104@dtn.sherlock.stanford.edu:/scratch/users/mm104/galah_gaia_dr4/output/ ~/galah_gaia_dr4/`
+5. Step 4 extraction + assembly finished 2026-12-03 (array 54612315, 60/60 COMPLETED; assembly 54612316
+   COMPLETED): 46 Parquet files in data/output/tables/ (3.7 GB), 3 tables with no GALAH rows
+   (bright_source_astrometry, vari_microlensing, vari_agn); summary in reports/tables/summary.md
+   (39 one-to-one, 7 one-to-many). dr3_neighbourhood is the 50th inventory table (used by the match itself).
+   Checks done on the output:
+   - gaia_source: 917,191 stars = 917,578 matched - 387 not in gaia_source.
+   - all_source_*: 917,388 stars. The missing 190 have astrometry_origin gaia_source_environment (189) or
+     crowded_field_source (1), and their ids are in those tables, not in all_source. Per DR4 docs these
+     tables are separate source lists (SEAPipe / crowded-field); a subset appears in gaia_source, and
+     all_source_match links ids across them. Not a bug. Another 18,690 stars have astrometry_origin
+     gaia_source_environment but keep an all_source id.
+   - DR4 known issue (21,584 environment sources with parallax/pm wrongly set to 0,
+     https://www.cosmos.esa.int/web/gaia/dr4-known-issues): no GALAH gaia_source or environment rows affected.
+6. Report review: Fig 3 colour bar was drawn over the data (one bar shared by two panels with different
+   scales); now one bar per panel. Report rerun on dev 2026-12-03 (srun job 54637811, logs/xm_report-dev3.out; fixed figure checked); slurm/xmatch_report.sbatch is the batch version.
 
 ## Next
-- Check the final report and figures, then show them to the user (they had not been reviewed at the time
-  of writing).
+- Show the report and figures to the user (reviewed by Claude 2026-12-03; see item 6).
+- Provenance gap: the match table's sidecar says it was written from git 59c8556 + uncommitted changes.
+  Consider rerunning combine (cheap) from a clean commit before release.
 - Push to GitHub (public repo madeleine-mckenzie/galah_gaia_dr4) only after the user explicitly approves.
-- Step 4 (running, see above): one Parquet file per DR4 table, no stacked wide table (user decision).
+- Step 4 (done): one Parquet file per DR4 table, no stacked wide table (user decision).
   Pair tables (nss_resolved_pair, optical_pair) also keep rows where the GALAH star is the secondary
-  (galah_role). After the run: review reports/tables/summary.md (one-to-one vs one-to-many), propose
+  (galah_role). Now: review reports/tables/summary.md (one-to-one vs one-to-many), propose
   primary-row rules for the one-to-many tables and get the user's approval, then add is_primary and
   in_<table>/n_<table> columns to the match table. Back up the final products (they are on $SCRATCH).
-  The size estimate from the test is ~4-5 GB.
+  Final size 3.7 GB. Download (from a laptop):
+  `rsync -avP mm104@dtn.sherlock.stanford.edu:/scratch/users/mm104/galah_gaia_dr4/output/ ~/galah_gaia_dr4/`
 - Still owed by the user: where the GALAH input file came from (for the README).
 
 ## Gotchas learned
