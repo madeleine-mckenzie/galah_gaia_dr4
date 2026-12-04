@@ -83,7 +83,8 @@ def main():
         regions_read[tname] = len(read)
         if t is None:
             continue
-        d = t.to_pandas(types_mapper={pa.int64(): pd.Int64Dtype()}.get)
+        d = t.to_pandas(types_mapper={pa.int64(): pd.Int64Dtype(), pa.int32(): pd.Int32Dtype(),
+                                      pa.int16(): pd.Int16Dtype(), pa.int8(): pd.Int8Dtype()}.get)
         d = d.drop_duplicates("source_id").set_index("source_id")
         d = d.reindex(phot_id.to_numpy())
         d["sobject_id"] = add.sobject_id.to_numpy()
@@ -119,9 +120,10 @@ def main():
     for fld in schema:
         conv = int if pa.types.is_integer(fld.type) else float if pa.types.is_floating(fld.type) else \
             bool if pa.types.is_boolean(fld.type) else (lambda x: x)
-        if pa.types.is_integer(fld.type):  # an id must never pass through float
-            for x in list(rows[fld.name]) + list(blank[fld.name]):
-                assert not isinstance(x, (float, np.floating)) or np.isnan(x), (fld.name, x)
+        for x in list(rows[fld.name]) + list(blank[fld.name]):
+            if pa.types.is_integer(fld.type) and isinstance(x, (float, np.floating)) and not np.isnan(x):
+                # int64 (ids) must never pass through float; small counts must at least be integral
+                assert fld.type != pa.int64() and float(x).is_integer(), (fld.name, x)
         v = [None if (x is None or x is pd.NA or (isinstance(x, (float, np.floating)) and np.isnan(x))) else conv(x)
              for x in list(rows[fld.name]) + list(blank[fld.name])]
         arrays.append(pa.array(v, type=fld.type))
