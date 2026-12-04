@@ -1,9 +1,9 @@
 # The GALAH stars without a Gaia DR4 counterpart
 
 The first full crossmatch (2026-12-03) left 10 of 917,588 GALAH DR4 spectra unmatched. This note
-explains what each one is, which could be recovered, and how. Four were recovered by the pipeline;
-**6 remain unmatched** in the released match table, and one of those (`06450285+0039450`) has a
-confident identification given below but is left unmatched because its spectrum is probably blended.
+explains what each one is, which could be recovered, and how. Four were recovered by the pipeline and
+one (`06450285+0039450`) was identified by its G and BP-RP and is matched by hand (`match_method =
+"manual"`), with a blend flag: **5 remain unmatched**.
 
 Evidence: `reports/xmatch/unmatched_neighbours.md` (`scripts/diagnose_unmatched.py`: every DR4
 source within 5" of the DR3 and GALAH positions) and `reports/xmatch/unmatched_colour_check.md`
@@ -18,7 +18,7 @@ in the GALAH input file).
 | 141102003801353 | 04355524+1630331 | Aldebaran (α Tau, G ≈ 0) | 3313069967485704576 in `bright_source_astrometry` only | unmatched (see below) |
 | 150210005801171 | 14153968+1910558 | Arcturus (α Boo) | 1233966596884553472 in `bright_source_astrometry` only | unmatched (see below) |
 | 140708001701306 | 14393592-6050069 | α Centauri | not in DR4 | unmatched |
-| 140117002101371 | 06450285+0039450 | wrong DR3 id; a 2.45" common-proper-motion pair near the fibre | best guess **3125604523445696896** | unmatched (probably blended) |
+| 140117002101371 | 06450285+0039450 | wrong DR3 id; a 2.45" common-proper-motion pair near the fibre | **3125604523445696896** | **matched by hand** (`manual`), flagged `possible_blend` |
 | 140117002101037 | `Checked_No_2MASS` | same wrong DR3 id as above; nothing within 5" in DR3 or DR4 | none | unmatched |
 | 210420000101353 | 12253408-6329518 | wrong GALAH position (April-2021 field), DR4 duplicate pair | 6053739674866973568 | **recovered** |
 | 210420003801233 | 15540376-2541434 | same | 6235630783894699648 | **recovered** |
@@ -41,7 +41,7 @@ GALAH observed a handful of benchmark stars and a solar spectrum. None has a Gai
   gaia_source / all_source entries, and these entries have no astrometry or photometry beyond a position.
 - **α Centauri** is not in DR4 at all (the nearest bright-source entry is degrees away).
 
-## 06450285+0039450 (sobject_id 140117002101371): best guess Gaia DR3/DR4 3125604523445696896
+## 06450285+0039450 (sobject_id 140117002101371): Gaia DR3/DR4 3125604523445696896 (manual match)
 
 The input file gives this star the DR3 id 4762794963745841536, but that source is 63° away
 (ra 79.77, dec −58.83). The spectrum `Checked_No_2MASS` (140117002101037), in the same field,
@@ -66,8 +66,11 @@ The two stars are 2.45" apart, with proper motions equal to within 0.17 mas/yr a
 to within 2.2σ: probably a physical pair (about 2,400 au apart at about 1 kpc). Both lie about 2.1" south
 of the GALAH position, and a 2dF fibre is 2" across. The spectrum may therefore contain light from both
 stars; the companion would add up to about a third of the flux, so the stellar parameters may be
-affected. For that reason it stays unmatched in the product. Anyone who wants it can take
-**3125604523445696896**, which the photometry identifies, and treat the spectrum as possibly blended.
+affected. It is matched to **3125604523445696896** as a manual identification (`config/xmatch.yaml`,
+`position_match.manual`; match-table columns `match_method = "manual"` and `manual_reason`). The blend
+shows in `galah_dr4_gaia_dr4_neighbours.parquet` (`possible_blend`) and the pair is in
+`galah_dr4_gaia_dr4_blends.parquet`, with both stars' photometry and astrometry, for later spectral
+disentangling.
 
 ## Checked_No_2MASS (sobject_id 140117002101037)
 
