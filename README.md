@@ -49,7 +49,8 @@ Download (from your own computer):
 - **Ids:** Gaia source_ids exceed float64 precision. Read Parquet with nullable Int64 (pandas
   `types_mapper`, or `galah_dr4x.common.read_parquet_pd`); `pyarrow.to_pandas()` on an id column with
   nulls silently rounds ids.
-- **Unmatched stars** and their likely identities: `reports/xmatch/unmatched_neighbours.md` and the
+- **Unmatched stars** (Vesta, Aldebaran, Arcturus, α Cen, a blended pair, ...): `docs/unmatched_stars.md`; evidence in
+  `reports/xmatch/unmatched_neighbours.md`, `reports/xmatch/unmatched_colour_check.md` and the
   crossmatch report.
 
 ## Layout
