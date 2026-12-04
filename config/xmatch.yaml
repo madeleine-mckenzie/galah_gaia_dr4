@@ -71,6 +71,15 @@ tables:
   inventory: docs/mirror_inventory.json   # tables to extract = every present table but dr3_neighbourhood
   n_tasks: 60
   output_subdir: tables                   # under output_dir
+  # Extracted but not shipped (moved to <interim_dir>/dropped_tables/ by tables_assemble.py); every row of the
+  # small ones is listed in docs/dropped_tables.md (scripts/drop_tables.py checks nothing is lost).
+  dropped:
+    gaia_source_with_rv: "exact copy of the gaia_source rows that have a radial velocity (same columns)"
+    crowded_field_source: "1 row; that star is also in gaia_source with the same astrometry"
+    vari_pms_oscillator: "6 rows"
+    vari_compact_companion: "17 rows"
+    vari_planetary_transit: "57 rows"
+  dropped_only_in_cf_or_sea: [210803002201013]   # matched stars whose counterpart row was only in a dropped SEA/CF table
   flags:                                  # step 4c, scripts/tables_flags.py
     vari_classifier_result:
       classifier_name: Ovr                # is_primary: the classifier every star in the table has

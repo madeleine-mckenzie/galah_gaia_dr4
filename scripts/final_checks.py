@@ -53,7 +53,9 @@ def main():
     star_id = m.loc[matched].set_index("sobject_id").gaiadr4_source_id.astype(np.int64)
 
     files = sorted(tdir.glob("*.parquet"))
-    check("tables: 46 files", len(files) == 46, str(len(files)))
+    n_exp = 46 - len(cfg["tables"].get("dropped", {}))  # 46 tables with GALAH rows, minus the dropped ones
+    check(f"tables: {n_exp} files, none of the dropped ones", len(files) == n_exp
+          and not {f.stem for f in files} & set(cfg["tables"].get("dropped", {})), str(len(files)))
     commits = set()
     per_table_rows = {}
     for f in files:
@@ -110,6 +112,7 @@ def main():
         if (tdir / f"{t}.parquet").exists():
             special |= set(read_parquet_pd(tdir / f"{t}.parquet", columns=["sobject_id"]).sobject_id)
     allm = set(m.loc[matched, "sobject_id"])
+    special |= set(cfg["tables"].get("dropped_only_in_cf_or_sea", [])) - a
     check("every matched star is in all_source or a SEA/crowded-field table",
           (a | special) >= allm and not (a & special), f"all_source {len(a):,}, SEA/CF only {len(special):,}")
 
