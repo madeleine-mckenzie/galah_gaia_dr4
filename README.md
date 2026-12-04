@@ -66,8 +66,20 @@ The `ra`/`dec` are 2MASS positions (epoch ~2000), not Gaia DR3; 25 April-2021 fi
 Every file has a `.json` sidecar (selection, rules, counts, git commit, Slurm job).
 Table summary: `reports/tables/summary.md`. Crossmatch report and figures: `reports/xmatch/README.md`.
 
+**FITS copies** of every product (for TOPCAT etc.; 7.5 GB) are in `$SCRATCH/galah_gaia_dr4/output_fits/`
+(`scripts/tables_to_fits.py`; each file read back and compared column by column with the Parquet). They carry
+the Gaia units (`TUNIT`) and descriptions (`TCOMM`); integer nulls are `TNULL` (dtype minimum), float nulls NaN,
+booleans with nulls become int16 0/1 with null -1, variable-length lists become FITS variable-length arrays,
+and `nss_two_body_orbit.original_solution_types` (a list of strings) is joined with `;`. The FITS copies live
+only on $SCRATCH (purged after 90 days unused) and can be rebuilt with `slurm/fits_copies.sh`.
+
+**TOPCAT** opens both the Parquet and the FITS files. The Parquet tables carry the Gaia VOTable header (units,
+UCDs, descriptions), extended with our added columns; the mirror's header for `nss_acceleration_astro` was
+invalid XML (`<Fg>` in a description) and is escaped in our copy.
+
 Download (from your own computer):
-`rsync -avP <sunetid>@dtn.sherlock.stanford.edu:/scratch/users/mm104/galah_gaia_dr4/output/ ./galah_gaia_dr4/`
+`rsync -avP <sunetid>@dtn.sherlock.stanford.edu:/home/users/mm104/galah_gaia_dr4_output/ ./galah_gaia_dr4_output/` (Parquet, not purged)
+`rsync -avP <sunetid>@dtn.sherlock.stanford.edu:/scratch/users/mm104/galah_gaia_dr4/output_fits/ ./galah_gaia_dr4_fits/` (FITS)
 
 ## Method (rules and thresholds in `config/xmatch.yaml`)
 1. `scripts/xmatch_prep.py`: input checks (ids far from their position, fields with bad positions).

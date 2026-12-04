@@ -7,7 +7,12 @@ including after resuming from a summary.
 - Products in `data/output/` ($SCRATCH) and a copy in **`~/galah_gaia_dr4_output/`** (4.7 GB, not purged,
   with README, docs, reports and `SHA256SUMS`, all checksums verified 2026-12-04).
   Download: `rsync -avP mm104@dtn.sherlock.stanford.edu:/home/users/mm104/galah_gaia_dr4_output/ ./galah_gaia_dr4_output/`
-- `scripts/final_checks.py`: **67/67 checks passed** (logs/deliver-54644262.out).
+- `scripts/final_checks.py`: **68/68 checks passed** (2026-12-04, logs/fits_fix-*.out).
+- FITS copies of every product: `$SCRATCH/galah_gaia_dr4/output_fits/` (7.5 GB, own SHA256SUMS; not in $HOME,
+  which has no room). Download: `rsync -avP mm104@dtn.sherlock.stanford.edu:/scratch/users/mm104/galah_gaia_dr4/output_fits/ ./galah_gaia_dr4_fits/`
+- 2026-12-04: TOPCAT failed on `tables/*.parquet` (ArrayIndexOutOfBoundsException): the embedded VOTable header
+  from the mirror did not list our added columns. Fixed in place (`scripts/fix_table_metadata.py`, data checked
+  unchanged) and in tables_assemble/tables_flags; final_checks now tests it.
 - Match: 917,583 of 917,588 (917,179 Dr3Neighbourhood, 403 position, 1 manual), 5 unmatched
   (`docs/unmatched_stars.md`).
 - 46 DR4 tables in `tables/`; flags `adopted_in_gaia_source`, `is_primary`; counts table.
@@ -56,6 +61,11 @@ mapping in tables_extract.py: task = index of region in the sorted union of labe
    that coincide with an all_source neighbour dropped.
 
 ## Gotchas learned
+- The mirror's Parquet files carry an `IVOA.VOTable-Parquet.content` header that TOPCAT indexes by column
+  position: any added column needs a FIELD (`common.fix_votable_meta`). pandas/pyarrow ignore it, so only a
+  header check catches this. The mirror's nss_acceleration_astro header is invalid XML (`<Fg>`).
+- On the DTN a relative rsync path starts in $SCRATCH, not $HOME: give absolute paths.
+- Astropy masks NaN when reading FITS (use `mask_invalid=False` to compare); Arrow `equals()` treats NaN != NaN.
 - `pyarrow .to_pandas()` turns int64 columns that contain nulls into float64, which rounds Gaia ids.
   Use `galah_dr4x.common.read_parquet_pd` or `types_mapper`. Building a DataFrame from dicts that have
   gaps does the same. The combine step asserts that ids are intact.
