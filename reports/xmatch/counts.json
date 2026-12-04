@@ -1,13 +1,14 @@
 {
  "counts": {
   "galah_rows": 917588,
-  "matched": 917582,
+  "matched": 917583,
   "matched_dr3_neighbourhood": 917179,
   "matched_position": 403,
-  "unmatched": 6,
+  "matched_manual": 1,
+  "unmatched": 5,
   "unmatched_by_reason": {
    "no_dr3_id;no_source_within_radius": 4,
-   "dr3_id_inconsistent;no_source_within_radius": 2
+   "dr3_id_inconsistent;no_source_within_radius": 1
   },
   "same_id_as_dr3": 884052,
   "n_candidates_hist": {

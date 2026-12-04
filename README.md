@@ -2,6 +2,50 @@
 Crossmatch of GALAH DR4 (allstar, 917,588 spectra) with Gaia DR4, and extraction of every Gaia DR4
 table row for the matched stars. Runs on Sherlock against the KIPAC Gaia DR4 mirror on Oak.
 
+## TL;DR
+
+**What was done**
+- Every GALAH DR4 spectrum was matched to Gaia DR4: **917,583 of 917,588** (99.9995%).
+  - 917,179 through their Gaia DR3 id and DR4's own DR3→DR4 table (`Dr3Neighbourhood`); 96% keep the same id.
+  - 403 by position (DR3 binaries that DR4 lists only as duplicate pairs, and 4 stars whose GALAH position is wrong).
+  - 1 by hand, identified from its G and BP-RP (a blended pair).
+  - 5 have no counterpart: the Vesta solar spectrum, Aldebaran, Arcturus, α Cen and one empty fibre
+    ([docs/unmatched_stars.md](docs/unmatched_stars.md)).
+- For every matched star, every row of **46 Gaia DR4 tables** was extracted (3.7 GB of Parquet): astrometry,
+  photometry, RVs, astrophysical parameters and abundances, binaries, variability.
+  [docs/dr4_tables.md](docs/dr4_tables.md) explains each table, what it is useful for and where to read more.
+- A **blend search**: every DR4 source within 5" of each star, with a `possible_blend` flag (31,523 stars,
+  3.4%) and a blends table with both stars' photometry and astrometry, for spectral disentangling later.
+
+**Start here**
+| file (`data/output/`) | one row per |
+|---|---|
+| `galah_dr4_gaia_dr4_match.parquet` (or `.fits`) | GALAH spectrum: `sobject_id` → `gaiadr4_source_id`, how it was matched, quality flags |
+| `tables/<table>.parquet` | row of that Gaia table; join on `sobject_id` |
+| `galah_dr4_gaia_dr4_neighbours.parquet` | GALAH spectrum: neighbour counts, `possible_blend` |
+| `galah_dr4_gaia_dr4_blends.parquet` | (GALAH star, DR4 neighbour within 5") pair |
+| `galah_dr4_gaia_dr4_table_counts.parquet` | GALAH spectrum: rows in each table |
+
+**Be aware of**
+1. **9,855 stars have no parallax or proper motion in `gaia_source`** (DR4 known issue for two binary
+   solution types). Take them from `tables/nss_two_body_orbit.parquet`, row with `adopted_in_gaia_source`.
+2. **RUWE is null for ~155k stars** whose astrometry comes from a binary or source-environment solution.
+   Don't use `ruwe` alone as a quality cut.
+3. **391 counterparts are not in `gaia_source`** (DR4 duplicate pairs), and 190 exist only in the
+   source-environment / crowded-field lists. `match_method`, `dr4_in_gaia_source` and `dr4_astrometry_origin` say which.
+4. **Some tables have several rows per star** (binary solutions, classifiers, pairs). Flags pick one where
+   that makes sense (`adopted_in_gaia_source`, `is_primary`); see [docs/dr4_tables.md](docs/dr4_tables.md#rows-per-star).
+5. **Blends.** `possible_blend` uses thresholds we chose (≥10% of the star's flux within 3"), not a paper's.
+   Spurious DR4 sources are excluded. A few very close "neighbours" may be undetected duplicates of the star
+   itself ([reports/multiplicity/README.md](reports/multiplicity/README.md)).
+6. **Gaia ids exceed float64 precision.** Read Parquet keeping int64 (pandas `types_mapper`, or
+   `galah_dr4x.common.read_parquet_pd`); a plain `to_pandas()` on an id column with nulls silently rounds ids.
+7. Read the [DR4 known issues](https://www.cosmos.esa.int/web/gaia/dr4-known-issues) before using any table.
+
+**Reports**: crossmatch validation [reports/xmatch/README.md](reports/xmatch/README.md); table summary
+[reports/tables/summary.md](reports/tables/summary.md); multiple stars [reports/multiplicity/README.md](reports/multiplicity/README.md);
+run log [docs/STATUS.md](docs/STATUS.md).
+
 ## Input
 `inputs/galah_dr4_allstar_ID_ONLY.fits` (not in git; `*.fits` is ignored): 917,588 rows, columns
 `sobject_id, tmass_id, gaiadr3_source_id, ra, dec, phot_g_mean_mag, bp_rp`, sha256 `7586a8ae9e97e465…bb35dbf`.
