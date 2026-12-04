@@ -23,7 +23,7 @@ The descriptions below paraphrase the ESA content page; "Use with GALAH" is ours
 | table | GALAH stars | what it is | use with GALAH |
 |---|---:|---|---|
 | `gaia_source` | 917,192 | The main DR4 catalogue (~2 billion sources): astrometry, photometry, radial velocities and summary astrophysical parameters, each taken from the best module for that source (`*_origin` columns say which). | The default table for parallax, proper motion, G/BP/RP and RV. Note: 9,855 GALAH stars lack parallax/pm here (DR4 known issue, see `nss_two_body_orbit`); RUWE is null when astrometry comes from a non-single-star or source-environment solution. |
-| `gaia_source_with_rv` | 893,487 | Distributed with the mirror rather than listed as a separate ESA table: the `gaia_source` rows that have a radial velocity, same columns. | Redundant: we checked it is exactly the subset of `gaia_source` with `radial_velocity` not null, with identical values. Use `gaia_source` instead. |
+| `gaia_source_with_rv` (**dropped**, [why](dropped_tables.md)) | 893,487 | Distributed with the mirror rather than listed as a separate ESA table: the `gaia_source` rows that have a radial velocity, same columns. | Redundant: we checked it is exactly the subset of `gaia_source` with `radial_velocity` not null, with identical values. Use `gaia_source` instead. |
 | `spurious_signal` | 916,314 | Statistics and models for scan-angle-dependent signals (photometric and astrometric periodicities tied to Gaia's scanning). | Check whether a variability period or an astrometric wobble could be a scanning artefact before interpreting it. |
 
 ## All-source (every processed source, including those not in `gaia_source`)
@@ -88,9 +88,9 @@ The descriptions below paraphrase the ESA content page; "Use with GALAH" is ours
 | `vari_flaring_star` | 1,160 | Flaring stars. | Activity. |
 | `vari_rrlyrae` | 425 | RR Lyrae stars: periods, amplitudes, metallicities. | Pulsators; GALAH parameters depend on phase. |
 | `vari_cepheid` | 123 | Cepheids. | As above. |
-| `vari_planetary_transit` | 57 | Planetary transit candidates. | Host-star characterisation with GALAH. |
-| `vari_compact_companion` | 17 | Candidates for compact (white dwarf / neutron star / black hole) companions from ellipsoidal variability. | Interesting binaries. |
-| `vari_pms_oscillator` | 6 | Pre-main-sequence oscillators. | — |
+| `vari_planetary_transit` (**dropped**, rows listed in [dropped_tables.md](dropped_tables.md)) | 57 | Planetary transit candidates. | Host-star characterisation with GALAH. |
+| `vari_compact_companion` (**dropped**, rows listed in [dropped_tables.md](dropped_tables.md)) | 17 | Candidates for compact (white dwarf / neutron star / black hole) companions from ellipsoidal variability. | Interesting binaries. |
+| `vari_pms_oscillator` (**dropped**, rows listed in [dropped_tables.md](dropped_tables.md)) | 6 | Pre-main-sequence oscillators. | — |
 | `vari_microlensing`, `vari_agn` | 0 | Microlensing events; active galactic nuclei. | No GALAH stars, as expected. |
 
 ## Special source lists
@@ -98,7 +98,7 @@ The descriptions below paraphrase the ESA content page; "Use with GALAH" is ours
 | table | GALAH stars | what it is | use with GALAH |
 |---|---:|---|---|
 | `gaia_source_environment` | 189 | Sources found around main-catalogue sources by the source-environment analysis (SEApipe), with their own ids. | The 189 GALAH counterparts that exist only in this list. The companions SEApipe found around GALAH stars are in our blends table, not here (this table is extracted by the counterpart's own id). |
-| `crowded_field_source` | 1 | Sources from the crowded-field pipeline (dense regions). | One GALAH counterpart exists only here. |
+| `crowded_field_source` (**dropped**, [why](dropped_tables.md)) | 1 | Sources from the crowded-field pipeline (dense regions). | The one GALAH star is also in `gaia_source` with the same astrometry. |
 | `bright_source_astrometry` | 0 | Positions for 49 of the 51 brightest stars, not processed in the main pipeline. | Aldebaran and Arcturus are here (position only, no parallax or pm): see `docs/unmatched_stars.md`. Not linked by id, so the file is empty. |
 
 ## Rows per star

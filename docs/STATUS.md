@@ -7,15 +7,17 @@ including after resuming from a summary.
 - Products in `data/output/` ($SCRATCH) and a copy in **`~/galah_gaia_dr4_output/`** (4.7 GB, not purged,
   with README, docs, reports and `SHA256SUMS`, all checksums verified 2026-12-04).
   Download: `rsync -avP mm104@dtn.sherlock.stanford.edu:/home/users/mm104/galah_gaia_dr4_output/ ./galah_gaia_dr4_output/`
-- `scripts/final_checks.py`: **68/68 checks passed** (2026-12-04, logs/fits_fix-*.out).
-- FITS copies of every product: `$SCRATCH/galah_gaia_dr4/output_fits/` (7.5 GB, own SHA256SUMS; not in $HOME,
+- `scripts/final_checks.py`: **63/63 checks passed** (2026-12-04, logs/drop_tables-*.out; fewer checks than before
+  because there are 5 fewer tables).
+- FITS copies of every product: `$SCRATCH/galah_gaia_dr4/output_fits/` (6.9 GB, 41 tables, own SHA256SUMS; not in $HOME,
   which has no room). Download: `rsync -avP mm104@dtn.sherlock.stanford.edu:/scratch/users/mm104/galah_gaia_dr4/output_fits/ ./galah_gaia_dr4_fits/`
 - 2026-12-04: TOPCAT failed on `tables/*.parquet` (ArrayIndexOutOfBoundsException): the embedded VOTable header
   from the mirror did not list our added columns. Fixed in place (`scripts/fix_table_metadata.py`, data checked
   unchanged) and in tables_assemble/tables_flags; final_checks now tests it.
 - Match: 917,583 of 917,588 (917,179 Dr3Neighbourhood, 403 position, 1 manual), 5 unmatched
   (`docs/unmatched_stars.md`).
-- 46 DR4 tables in `tables/`; flags `adopted_in_gaia_source`, `is_primary`; counts table.
+- 41 DR4 tables in `tables/` (5 more built but not shipped: config `tables.dropped`, `docs/dropped_tables.md`);
+  flags `adopted_in_gaia_source`, `is_primary`; counts table.
 - Neighbours / blends: 31,523 `possible_blend` stars; 620,124 star-neighbour pairs within 5".
 - Reports: `reports/xmatch/`, `reports/tables/`, `reports/multiplicity/`. Guides: README TL;DR,
   `docs/dr4_tables.md`. All pushed to GitHub (user approved pushes after validation, 2026-12-03).

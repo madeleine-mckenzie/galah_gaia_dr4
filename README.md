@@ -11,9 +11,11 @@ table row for the matched stars. Runs on Sherlock against the KIPAC Gaia DR4 mir
   - 1 by hand, identified from its G and BP-RP (a blended pair).
   - 5 have no counterpart: the Vesta solar spectrum, Aldebaran, Arcturus, α Cen, and one spectrum with no
     source at its position ([docs/unmatched_stars.md](docs/unmatched_stars.md)).
-- For every matched star, every row of **46 Gaia DR4 tables** was extracted (3.7 GB of Parquet): astrometry,
+- For every matched star, every row of **41 Gaia DR4 tables** was extracted (3.4 GB of Parquet): astrometry,
   photometry, RVs, astrophysical parameters and abundances, binaries, variability.
   [docs/dr4_tables.md](docs/dr4_tables.md) explains each table, what it is useful for and where to read more.
+  Five more were extracted but not shipped (`gaia_source_with_rv`, a copy of part of `gaia_source`, and four with
+  ≤ 57 GALAH rows); every row of the small ones is listed in [docs/dropped_tables.md](docs/dropped_tables.md).
 - A **blend search**: every DR4 source within 5" of each star, with a `possible_blend` flag (31,523 stars,
   3.4%) and a blends table with both stars' photometry and astrometry, for spectral disentangling later.
 
@@ -58,7 +60,7 @@ The `ra`/`dec` are 2MASS positions (epoch ~2000), not Gaia DR3; 25 April-2021 fi
 | file | content |
 |---|---|
 | `galah_dr4_gaia_dr4_match.{parquet,fits}` | one row per GALAH spectrum: `gaiadr4_source_id`, `match_method`, quality flags, key DR4 values |
-| `tables/<table>.parquet` | for each of 46 Gaia DR4 tables, every row for the matched stars: `sobject_id`, `gaiadr4_source_id`, `galah_role`, then the table's columns unchanged |
+| `tables/<table>.parquet` | for each of 41 Gaia DR4 tables, every row for the matched stars: `sobject_id`, `gaiadr4_source_id`, `galah_role`, then the table's columns unchanged |
 | `galah_dr4_gaia_dr4_table_counts.parquet` | rows per star in each table (`n_<table>`) |
 | `galah_dr4_gaia_dr4_neighbours.parquet` | per star: DR4 neighbours within 2/3/5", flux ratios, nearest/brightest neighbour, `possible_blend` |
 | `galah_dr4_gaia_dr4_blends.parquet` | one row per (GALAH star, DR4 neighbour within 5"): both stars' G, BP-RP, parallax, pm; separation, PA, flux ratio; DR4 pair-table membership. For spectral disentangling |
@@ -66,7 +68,7 @@ The `ra`/`dec` are 2MASS positions (epoch ~2000), not Gaia DR3; 25 April-2021 fi
 Every file has a `.json` sidecar (selection, rules, counts, git commit, Slurm job).
 Table summary: `reports/tables/summary.md`. Crossmatch report and figures: `reports/xmatch/README.md`.
 
-**FITS copies** of every product (for TOPCAT etc.; 7.5 GB) are in `$SCRATCH/galah_gaia_dr4/output_fits/`
+**FITS copies** of every product (for TOPCAT etc.; 6.9 GB) are in `$SCRATCH/galah_gaia_dr4/output_fits/`
 (`scripts/tables_to_fits.py`; each file read back and compared column by column with the Parquet). They carry
 the Gaia units (`TUNIT`) and descriptions (`TCOMM`); integer nulls are `TNULL` (dtype minimum), float nulls NaN,
 booleans with nulls become int16 0/1 with null -1, variable-length lists become FITS variable-length arrays,
