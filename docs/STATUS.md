@@ -7,7 +7,8 @@ including after resuming from a summary.
 - Products in `data/output/` ($SCRATCH) and a copy in **`~/galah_gaia_dr4_output/`** (4.7 GB, not purged,
   with README, docs, reports and `SHA256SUMS`, all checksums verified 2026-12-04).
   Download: `rsync -avP mm104@dtn.sherlock.stanford.edu:/home/users/mm104/galah_gaia_dr4_output/ ./galah_gaia_dr4_output/`
-- `scripts/final_checks.py`: **63/63 checks passed** (2026-12-04, logs/drop_tables-*.out; fewer checks than before
+- Dynamics + binarity table `galah_dr4_gaia_dr4_dynamics_binarity` (Parquet + FITS), 2026-12-04.
+- `scripts/final_checks.py`: **70/70 checks passed** (logs/dynamics-*.out); before the dynamics table: 63/63 (2026-12-04, logs/drop_tables-*.out; fewer checks than before
   because there are 5 fewer tables).
 - FITS copies of every product: `$SCRATCH/galah_gaia_dr4/output_fits/` (6.9 GB, 41 tables, own SHA256SUMS; not in $HOME,
   which has no room). Download: `rsync -avP mm104@dtn.sherlock.stanford.edu:/scratch/users/mm104/galah_gaia_dr4/output_fits/ ./galah_gaia_dr4_fits/`

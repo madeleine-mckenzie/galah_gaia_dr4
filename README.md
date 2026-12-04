@@ -27,6 +27,21 @@ table row for the matched stars. Runs on Sherlock against the KIPAC Gaia DR4 mir
 | `galah_dr4_gaia_dr4_neighbours.parquet` | GALAH spectrum: neighbour counts, `possible_blend` |
 | `galah_dr4_gaia_dr4_blends.parquet` | (GALAH star, DR4 neighbour within 5") pair |
 | `galah_dr4_gaia_dr4_table_counts.parquet` | GALAH spectrum: rows in each table |
+| `galah_dr4_gaia_dr4_dynamics_binarity.parquet` | GALAH spectrum: 6D phase-space inputs + binarity indicators (below) |
+
+**Dynamics + binarity table** (`scripts/dynamics_binarity.py`; 917,588 rows x 107 columns, every GALAH spectrum;
+units and descriptions shown in TOPCAT):
+- Astrometry (ra, dec, parallax, pm, errors, all 10 correlations; epoch J2017.5) and RV, plus `ruwe`, IPD and
+  RV-variability statistics (`rv_chisq_pvalue`, `rv_amplitude_robust`, `rv_uwe`, `fraction_double_lined`, ...).
+  Gaps filled: 9,855 known-issue stars take parallax/pm from their adopted orbit, 391 counterparts outside
+  `gaia_source` from `all_source_astrometry`; 19,289 RVs from `all_source_rvs`. `astrometry_source` / `rv_source` say which.
+- Binarity: one-row summary of the NSS orbit (period, e, K1, K2, gamma; choice rule in `config/xmatch.yaml`
+  `dynamics`), acceleration / non-linear RV / RVS-orbit / eclipsing membership, `nss_m1`/`nss_m2`, resolved and
+  optical pairs, blend flag, and `binary_evidence` (which Gaia binary products flag the star; 217,036 stars have
+  at least one). No thresholds are applied to raw values such as RUWE: choose your own.
+
+**TOPCAT joins:** GALAH has 917,588 spectra; `gaia_source` has rows for 917,192 (5 are unmatched, 391 have
+counterparts only in `all_source`). Join on `sobject_id` with "All from 1" to keep every GALAH star.
 
 **Be aware of**
 1. **9,855 stars have no parallax or proper motion in `gaia_source`** (DR4 known issue for two binary
