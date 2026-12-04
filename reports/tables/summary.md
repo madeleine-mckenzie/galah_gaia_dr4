@@ -5,7 +5,13 @@ total size 3.96 GB (Parquet, zstd). Files: `data/output/tables/<table>.parquet`.
 Each file: `sobject_id`, `gaiadr4_source_id`, `galah_role`, then the table's own columns, unchanged.
 
 - one-to-one: 39 tables; one-to-many: 7; no GALAH rows: 3
-- one-to-many tables keep **all** rows; primary-row rules are still to be agreed (no `is_primary` yet).
+- one-to-many tables keep **all** rows. Row-selection flags (step 4c, `scripts/tables_flags.py`):
+  - `vari_classifier_result.is_primary`: the `Ovr` classifier row (one per star, 163,145 stars).
+  - `nss_two_body_orbit.adopted_in_gaia_source`: the solution gaia_source's astrometry comes from (85,881 stars):
+    76,026 by exact equality of parallax/pmra/pmdec, 9,855 by the DR4 known issue (gaia_source has no
+    parallax/pm for OrbitalPoorlyConstrained/AstroSpectroSB2; the single row of that type).
+  - nss_masses, nss_multiple_orbits, all_source_match, nss_resolved_pair, optical_pair: no flag (no single natural row).
+- Rows per star for every table: `data/output/galah_dr4_gaia_dr4_table_counts.parquet` (`n_<table>`).
 
 | table                     | kind          |   rows |   galah_stars |   frac_galah |   stars_multi |   max_rows_per_star |   secondary_rows |   n_columns |   list_columns |   size_mb |
 |:--------------------------|:--------------|-------:|--------------:|-------------:|--------------:|--------------------:|-----------------:|------------:|---------------:|----------:|

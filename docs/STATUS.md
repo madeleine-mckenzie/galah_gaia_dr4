@@ -1,4 +1,4 @@
-# Status (2026-12-03, end of day)
+# Status (2026-12-03, late)
 
 ## Done
 1. Mirror inventory: 50 Gaia DR4 tables used (`docs/mirror_inventory.json`). The 7 external
@@ -31,19 +31,23 @@
 6. Report review: Fig 3 colour bar was drawn over the data (one bar shared by two panels with different
    scales); now one bar per panel. Report rerun on dev 2026-12-03 (srun job 54637811, logs/xm_report-dev3.out; fixed figure checked); slurm/xmatch_report.sbatch is the batch version.
 
+7. Combine rerun from a clean commit (c57e223, sidecar dirty=false); identical to the previous match table up
+   to float rounding (<1e-13 arcsec in separation columns). Previous copy: data/interim/xmatch/prev_match_bb4f1d4/.
+8. Step 4c (`scripts/tables_flags.py`, rules in config tables.flags; run on dev, logs/tb_flags-dev2.out):
+   vari_classifier_result.is_primary (Ovr row), nss_two_body_orbit.adopted_in_gaia_source (85,881 stars, every
+   star with astrometry_origin nss_two_body_orbit gets exactly one row), and
+   data/output/galah_dr4_gaia_dr4_table_counts.parquet (n_<table> per star). Other one-to-many tables: no flag.
+   Science note: 9,855 GALAH stars have null parallax/pm in gaia_source (DR4 known issue for
+   OrbitalPoorlyConstrained/AstroSpectroSB2); use the adopted nss_two_body_orbit row for them.
+
 ## Next
 - Show the report and figures to the user (reviewed by Claude 2026-12-03; see item 6).
-- Provenance gap: the match table's sidecar says it was written from git 59c8556 + uncommitted changes.
-  Consider rerunning combine (cheap) from a clean commit before release.
 - Push to GitHub (public repo madeleine-mckenzie/galah_gaia_dr4) only after the user explicitly approves.
-- Step 4 (done): one Parquet file per DR4 table, no stacked wide table (user decision).
-  Pair tables (nss_resolved_pair, optical_pair) also keep rows where the GALAH star is the secondary
-  (galah_role). Now: review reports/tables/summary.md (one-to-one vs one-to-many), propose
-  primary-row rules for the one-to-many tables and get the user's approval, then add is_primary and
-  in_<table>/n_<table> columns to the match table. Back up the final products (they are on $SCRATCH).
-  Final size 3.7 GB. Download (from a laptop):
+- Back up final products off $SCRATCH (match table, counts, tables/, ~4.2 GB): ask the user for an Oak
+  project path ($OAK/data/gaia is a read-only mirror). Download (from a laptop):
   `rsync -avP mm104@dtn.sherlock.stanford.edu:/scratch/users/mm104/galah_gaia_dr4/output/ ~/galah_gaia_dr4/`
-- Still owed by the user: where the GALAH input file came from (for the README).
+- README: describe the output products (match table, tables/, counts, flags).
+- Still owed by the user: where the GALAH input file came from (for the README); CLAUDE.md Goals.
 
 ## Gotchas learned
 - `pyarrow .to_pandas()` turns int64 columns that contain nulls into float64, which rounds Gaia ids.
@@ -52,3 +56,4 @@
 - Sherlock's git is 1.8.3, which has no `git -C`.
 - Slurm MaxRSS sits at about 16.76 GB on `dev` jobs whatever they do; it seems to count file cache.
 - Dr3Neighbourhood.angular_distance is in mas.
+- A DataFrame column named `eq` (or any DataFrame method name) is shadowed by the method under attribute access: use `df["col"]`.
