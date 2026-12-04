@@ -15,6 +15,9 @@ Rules (config/xmatch.yaml):
                   dr4_epoch back to galah_epoch with DR4 proper motions. GALAH ra/dec are ~2MASS
                   positions (epoch ~2000), not Gaia DR3 J2016.0. Flagged low_confidence if
                   |G(GALAH file) - G(DR4)| > max_abs_g_diff.
+                  Stars whose GALAH position is unusable (position_bad) but whose DR3 id is valid and has no
+                  neighbourhood candidate are position-matched at their DR3 position instead (DR3 mirror,
+                  epoch dr3_epoch), if dr3_position_when_position_bad. Column pos_centre says which was used.
   low_confidence  id match whose chosen candidate is not probable_match and has |dmag| or distance
                   above the low_confidence thresholds (or no dmag). Flag only.
   shared          a DR4 source that is the best match of more than one GALAH star is flagged on every
@@ -57,7 +60,7 @@ def position_match(stars, root, cfg):
     """Nearest DR4 source (all_source_astrometry) to each star within radius, after epoch propagation."""
     pmc = cfg["position_match"]
     rad = pmc["radius_arcsec"]
-    dt = pmc["galah_epoch"] - pmc["dr4_epoch"]
+    # stars carry their own epoch (GALAH/2MASS position or DR3 position)
     hp = HEALPix(nside=2**12, order="nested")
     asa_dir = root / M.TABLES["AllSourceAstrometry"]
     asp_dir = root / M.TABLES["AllSourcePhotometry"]
@@ -117,7 +120,8 @@ def position_match(stars, root, cfg):
         rec = {"sobject_id": s.sobject_id, "pos_regions_read": ",".join(star_regs[s.sobject_id]), "pos_n_within_radius": 0}
         t = near[near.sobject_id == s.sobject_id] if len(near) else near
         if len(t):
-            ra2, de2 = propagate(t.ra.values, t.dec.values, t.pmra.values, t.pmdec.values, dt)
+            ra2, de2 = propagate(t.ra.values, t.dec.values, t.pmra.values, t.pmdec.values,
+                                 s.epoch - pmc["dr4_epoch"])
             sep = SkyCoord(s.ra * u.deg, s.dec * u.deg).separation(SkyCoord(ra2 * u.deg, de2 * u.deg)).arcsec
             near.loc[t.index, "sep_arcsec"] = sep
             o = np.argsort(sep)
@@ -230,7 +234,22 @@ def main():
 
     # ---- position fallback ------------------------------------------------------------------
     need = out.use_position & ~idok
-    stars = out.loc[need, ["ra", "dec"]].reset_index()
+    stars = out.loc[need, ["ra", "dec"]].reset_index().assign(epoch=cfg["position_match"]["galah_epoch"],
+                                                               pos_centre="galah")
+    # valid DR3 id without a neighbourhood candidate, but unusable GALAH position: use the DR3 position
+    need_d3 = out.use_id & ~idok & ~out.use_position & (out.n_candidates == 0)
+    if cfg["position_match"].get("dr3_position_when_position_bad") and need_d3.any():
+        from galah_dr4x import dr3_mirror as D3
+        ids = out.loc[need_d3, "gaiadr3_source_id"].astype(np.int64)
+        d3 = D3.fetch(ids.values, ["ra", "dec"])
+        d3["source_id"] = d3["source_id"].astype(np.int64)
+        d3s = pd.DataFrame({"sobject_id": ids.index, "source_id": ids.values}).merge(
+            d3, on="source_id", how="inner", validate="many_to_one")
+        print(f"position match at DR3 position for {len(d3s)} of {need_d3.sum()} position_bad stars", flush=True)
+        stars = pd.concat([stars, d3s[["sobject_id", "ra", "dec"]].assign(
+            epoch=cfg["position_match"]["dr3_epoch"], pos_centre="dr3")], ignore_index=True)
+    assert stars.sobject_id.is_unique
+    out["pos_centre"] = stars.set_index("sobject_id")["pos_centre"].reindex(out.index)
     print(f"position match for {len(stars)} stars", flush=True)
     assert len(stars) < 5000, "unexpectedly many stars need a position match"
     pres, near = position_match(stars, root, cfg)
@@ -257,6 +276,7 @@ def main():
     reason[um & out.id_bad] = "dr3_id_inconsistent;no_source_within_radius"
     reason[um & out.use_id & (out.n_candidates == 0) & out.use_position] = "no_neighbourhood_candidate;no_source_within_radius"
     reason[um & out.use_id & (out.n_candidates == 0) & ~out.use_position] = "no_neighbourhood_candidate;position_unusable"
+    reason[um & (out.pos_centre == "dr3")] = "no_neighbourhood_candidate;no_source_within_radius_of_dr3_position"
     out["unmatched_reason"] = reason
 
     # ---- DR4 properties of the chosen source --------------------------------------------------

@@ -44,6 +44,10 @@ position_match:
   # (DR4 duplicity criterion 0.12"); astrometric_duplicate_source_id names the preferred entry. Losers are
   # skipped when their preferred entry is also within the radius, and recorded as dr4_duplicate_loser_*.
   duplicate_loser_bit: 3
+  # position_bad stars (wrong GALAH position) with a valid DR3 id but no Dr3Neighbourhood candidate:
+  # position-match at the DR3 gaia_source position (epoch J2016.0) instead (4 stars in the April-2021 fields)
+  dr3_position_when_position_bad: true
+  dr3_epoch: 2016.0
 
 # Columns fetched for every DR4 candidate (for validation)
 gaia_source_columns: [source_id, ra, dec, pmra, pmdec, parallax, phot_g_mean_mag, bp_rp, ruwe,
