@@ -75,7 +75,7 @@ def main():
          "all_source_flags (preferred entry)")
     # photometry / RV: duplicate entry from the mirror, else the preferred entry
     phot_id = add.dr4_duplicate_loser_source_id.fillna(add.gaiadr4_source_id).astype(np.int64)
-    rows["photometry_source_id"] = [int(x) for x in phot_id]
+    rows["photometry_source_id"] = pd.Series([int(x) for x in phot_id], index=rows.index, dtype=object)
     root = dr4_mirror.root(cfg["dr4_root"])
     regions_read = {}
     for tname, ext in [("all_source_photometry", "AllSourcePhotometry"), ("all_source_rvs", "AllSourceRvs")]:
@@ -99,7 +99,8 @@ def main():
     gd = add.dr4_duplicate_loser_phot_g_mean_mag.to_numpy(float)
     assert np.allclose(g[has_dup], gd[has_dup], equal_nan=True, atol=1e-5), "duplicate G mismatch"
     rows["row_origin"] = ORIGIN_AS
-    rows["dr4_duplicate_source_id"] = [None if x is pd.NA else int(x) for x in add.dr4_duplicate_loser_source_id]
+    rows["dr4_duplicate_source_id"] = pd.Series([None if x is pd.NA else int(x) for x in add.dr4_duplicate_loser_source_id],
+                                                index=rows.index, dtype=object)
 
     blank = pd.DataFrame({c: pd.Series([None] * len(none), dtype=object) for c in cols + NEW})
     blank["sobject_id"] = none.sobject_id.to_numpy()
