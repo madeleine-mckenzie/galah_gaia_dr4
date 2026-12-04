@@ -7,10 +7,10 @@ table row for the matched stars. Runs on Sherlock against the KIPAC Gaia DR4 mir
 **What was done**
 - Every GALAH DR4 spectrum was matched to Gaia DR4: **917,583 of 917,588** (99.9995%).
   - 917,179 through their Gaia DR3 id and DR4's own DR3→DR4 table (`Dr3Neighbourhood`); 96% keep the same id.
-  - 403 by position (DR3 binaries that DR4 lists only as duplicate pairs, and 4 stars whose GALAH position is wrong).
+  - 403 by position: mostly DR3 binaries that DR4 lists only as duplicate pairs, plus stars without a usable DR3 id.
   - 1 by hand, identified from its G and BP-RP (a blended pair).
-  - 5 have no counterpart: the Vesta solar spectrum, Aldebaran, Arcturus, α Cen and one empty fibre
-    ([docs/unmatched_stars.md](docs/unmatched_stars.md)).
+  - 5 have no counterpart: the Vesta solar spectrum, Aldebaran, Arcturus, α Cen, and one spectrum with no
+    source at its position ([docs/unmatched_stars.md](docs/unmatched_stars.md)).
 - For every matched star, every row of **46 Gaia DR4 tables** was extracted (3.7 GB of Parquet): astrometry,
   photometry, RVs, astrophysical parameters and abundances, binaries, variability.
   [docs/dr4_tables.md](docs/dr4_tables.md) explains each table, what it is useful for and where to read more.
