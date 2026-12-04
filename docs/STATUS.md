@@ -16,14 +16,28 @@
      entry; the loser is in `dr4_duplicate_loser_*`.
 4. Report: `scripts/investigate_no_candidate.py`, `scripts/xmatch_report.py` -> `reports/xmatch/`.
 
+## Running (submitted 2026-12-03 ~17:20 PST)
+- Step 4a extraction: array job 54612315 (60 tasks, kipac) -> data/interim/xmatch/tables/full/
+- Step 4b assembly: job 54612316 (starts only if every array task succeeds, afterok)
+  -> data/output/tables/<table>.parquet + reports/tables/summary.md
+- Check: `squeue --me`; `sacct -j 54612315 -o JobID,State,Elapsed,MaxRSS`; logs/tb_extract-*.out,
+  logs/tb_assemble-*.out. If any task fails, the assembly never starts: find the cause in that task's
+  log, rerun only that task (`sbatch --array=<i> slurm/tables_extract.sbatch`), then submit the assembly.
+- data/output/tables/ and reports/tables/ currently hold a 2-region TEST (8 tables). The assembly
+  overwrites them.
+- Download when done (from a laptop):
+  `rsync -avP mm104@dtn.sherlock.stanford.edu:/scratch/users/mm104/galah_gaia_dr4/output/ ~/galah_gaia_dr4/`
+
 ## Next
 - Check the final report and figures, then show them to the user (they had not been reviewed at the time
   of writing).
 - Push to GitHub (public repo madeleine-mckenzie/galah_gaia_dr4) only after the user explicitly approves.
-- Step 4: do NOT build a stacked wide table (user decision). Write one Parquet file per DR4 table, keyed by
-  sobject_id + gaiadr4_source_id, plus in_<table>/n_<table> columns in the match table. First report
-  which tables are one-to-one and which one-to-many, and propose primary-row rules; the user approves
-  those before any rule is applied. Measure the output size; the guess is 3-6 GB.
+- Step 4 (running, see above): one Parquet file per DR4 table, no stacked wide table (user decision).
+  Pair tables (nss_resolved_pair, optical_pair) also keep rows where the GALAH star is the secondary
+  (galah_role). After the run: review reports/tables/summary.md (one-to-one vs one-to-many), propose
+  primary-row rules for the one-to-many tables and get the user's approval, then add is_primary and
+  in_<table>/n_<table> columns to the match table. Back up the final products (they are on $SCRATCH).
+  The size estimate from the test is ~4-5 GB.
 - Still owed by the user: where the GALAH input file came from (for the README).
 
 ## Gotchas learned

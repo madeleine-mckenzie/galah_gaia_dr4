@@ -55,3 +55,9 @@ all_source_photometry_columns: [source_id, phot_g_mean_mag, bp_rp]
 
 # Slurm job array over mirror regions
 n_tasks: 60
+
+# Step 4: per-table extraction (one Parquet file per Gaia DR4 table; no stacked wide table)
+tables:
+  inventory: docs/mirror_inventory.json   # tables to extract = every present table but dr3_neighbourhood
+  n_tasks: 60
+  output_subdir: tables                   # under output_dir
