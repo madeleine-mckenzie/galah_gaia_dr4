@@ -75,7 +75,7 @@ def main():
          "all_source_flags (preferred entry)")
     # photometry / RV: duplicate entry from the mirror, else the preferred entry
     phot_id = add.dr4_duplicate_loser_source_id.fillna(add.gaiadr4_source_id).astype(np.int64)
-    rows["photometry_source_id"] = phot_id.to_numpy()
+    rows["photometry_source_id"] = [int(x) for x in phot_id]
     root = dr4_mirror.root(cfg["dr4_root"])
     regions_read = {}
     for tname, ext in [("all_source_photometry", "AllSourcePhotometry"), ("all_source_rvs", "AllSourceRvs")]:
@@ -99,7 +99,7 @@ def main():
     gd = add.dr4_duplicate_loser_phot_g_mean_mag.to_numpy(float)
     assert np.allclose(g[has_dup], gd[has_dup], equal_nan=True, atol=1e-5), "duplicate G mismatch"
     rows["row_origin"] = ORIGIN_AS
-    rows["dr4_duplicate_source_id"] = add.dr4_duplicate_loser_source_id.to_numpy()
+    rows["dr4_duplicate_source_id"] = [None if x is pd.NA else int(x) for x in add.dr4_duplicate_loser_source_id]
 
     blank = pd.DataFrame({c: pd.Series([None] * len(none), dtype=object) for c in cols + NEW})
     blank["sobject_id"] = none.sobject_id.to_numpy()
@@ -112,13 +112,17 @@ def main():
             .append_column("dr4_duplicate_source_id", pa.nulls(n_esa, pa.int64())) \
             .append_column("photometry_source_id", pa.nulls(n_esa, pa.int64())).select(order)
     schema = pa.schema([esa.schema.field(c).remove_metadata() for c in order])
-    extra = pd.concat([rows.reset_index(drop=True)[order], blank[order]], ignore_index=True)
+    # build each column from Python objects (no pandas concat: it would turn int64 id columns into float64
+    # and round Gaia ids)
     arrays = []
     for fld in schema:
         conv = int if pa.types.is_integer(fld.type) else float if pa.types.is_floating(fld.type) else \
             bool if pa.types.is_boolean(fld.type) else (lambda x: x)
-        v = [None if (x is None or x is pd.NA or (isinstance(x, float) and np.isnan(x))) else conv(x)
-             for x in extra[fld.name].tolist()]
+        if pa.types.is_integer(fld.type):  # an id must never pass through float
+            for x in list(rows[fld.name]) + list(blank[fld.name]):
+                assert not isinstance(x, (float, np.floating)) or np.isnan(x), (fld.name, x)
+        v = [None if (x is None or x is pd.NA or (isinstance(x, (float, np.floating)) and np.isnan(x))) else conv(x)
+             for x in list(rows[fld.name]) + list(blank[fld.name])]
         arrays.append(pa.array(v, type=fld.type))
     extra_t = pa.Table.from_arrays(arrays, schema=schema)
     res = pa.concat_tables([esa.replace_schema_metadata(None).cast(schema), extra_t]).sort_by("sobject_id")
