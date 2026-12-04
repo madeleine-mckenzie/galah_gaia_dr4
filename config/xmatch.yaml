@@ -61,3 +61,9 @@ tables:
   inventory: docs/mirror_inventory.json   # tables to extract = every present table but dr3_neighbourhood
   n_tasks: 60
   output_subdir: tables                   # under output_dir
+  flags:                                  # step 4c, scripts/tables_flags.py
+    vari_classifier_result:
+      classifier_name: Ovr                # is_primary: the classifier every star in the table has
+    nss_two_body_orbit:                   # adopted_in_gaia_source (rule derived from the data; see script)
+      tie_order: [Orbital, AstroSpectroSB1, OrbitalAlternative]
+      known_issue_types: [OrbitalPoorlyConstrained, AstroSpectroSB2]   # https://www.cosmos.esa.int/web/gaia/dr4-known-issues
