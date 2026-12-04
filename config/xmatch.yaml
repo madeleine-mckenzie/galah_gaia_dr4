@@ -87,6 +87,14 @@ tables:
       tie_order: [Orbital, AstroSpectroSB1, OrbitalAlternative]
       known_issue_types: [OrbitalPoorlyConstrained, AstroSpectroSB2]   # https://www.cosmos.esa.int/web/gaia/dr4-known-issues
 
+# Step 6: dynamics + binarity summary (scripts/dynamics_binarity.py). Which nss_two_body_orbit row summarises a star
+# when none is adopted_in_gaia_source: first type in this list (spectroscopic first: they carry K1/K2/gamma).
+# Our choice, not from a paper.
+dynamics:
+  nss_preference: [SB2, AstroSpectroSB2, EclipsingSpectroSB2, AstroSpectroSB1, EclipsingSpectroSB1, SB1,
+                   SB1ScanAngleK12, SB1ScanAngleK1, Orbital, OrbitalPoorlyConstrained, OrbitalAlternative,
+                   EclipsingBinary, VIMO, Pulsation, PulsationScanAngleK1]
+
 # Step 5: DR4 neighbours of every matched star and the possible_blend flag (scripts/neighbours.py,
 # neighbours_assemble.py). Our choices, not from a paper: GALAH fibres (2dF/HERMES) are ~2" across and typical
 # AAT seeing is 1.5-2", so light from stars within ~3" can enter the fibre.

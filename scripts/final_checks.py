@@ -154,6 +154,41 @@ def main():
         check("blends: 06450285+0039450 flagged with its 2.45\" companion",
               len(t) == 1 and abs(float(t.sep_arcsec.iloc[0]) - 2.45) < 0.05
               and bool(nbn.loc[140117002101371, "possible_blend"]))
+    # dynamics + binarity summary: values equal their source tables
+    df = out / "galah_dr4_gaia_dr4_dynamics_binarity.parquet"
+    if df.exists():
+        d = read_parquet_pd(df).set_index("sobject_id")
+        check("dynamics: one row per GALAH spectrum, ids equal the match table",
+              len(d) == len(m) and d.index.is_unique
+              and (d.gaiadr4_source_id.dropna() == m.set_index("sobject_id").gaiadr4_source_id.dropna()).all()
+              and d.gaiadr4_source_id.isna().sum() == (~matched).sum())
+        check("dynamics: VOTable header valid (TOPCAT)", votable_header_ok(pq.read_schema(df)))
+        gsd = read_parquet_pd(tdir / "gaia_source.parquet", columns=["sobject_id", "parallax", "pmra", "pmdec",
+                              "radial_velocity", "pmra_pmdec_corr"]).set_index("sobject_id")
+        x = d[d.astrometry_source == "gaia_source"]
+        ok = all(np.array_equal(x[c].to_numpy(float), gsd.loc[x.index, c].to_numpy(float), equal_nan=True)
+                 for c in ["parallax", "pmra", "pmdec", "pmra_pmdec_corr"])
+        check("dynamics: gaia_source astrometry copied exactly", ok, f"{len(x):,} stars")
+        nn = read_parquet_pd(tdir / "nss_two_body_orbit.parquet", columns=["sobject_id", "parallax", "pmra",
+                             "adopted_in_gaia_source"])
+        nn = nn[nn.adopted_in_gaia_source.fillna(False)].set_index("sobject_id")
+        x = d[d.astrometry_source == "nss_two_body_orbit"]
+        check("dynamics: known-issue stars take parallax/pm from the adopted orbit row",
+              len(x) == 9855 and np.allclose(x.parallax.to_numpy(float), nn.loc[x.index, "parallax"].to_numpy(float))
+              and gsd.loc[x.index, "parallax"].isna().all(), f"{len(x):,} stars")
+        x = d[d.rv_source == "gaia_source"]
+        check("dynamics: gaia_source RV copied exactly",
+              np.array_equal(x.radial_velocity.to_numpy(float), gsd.loc[x.index, "radial_velocity"].to_numpy(float)))
+        ok = True
+        for t in ["nss_acceleration_astro", "nss_non_linear_spectro", "nss_multiple_orbits", "rvs_two_body_orbit",
+                  "vari_eclipsing_binary"]:
+            ok &= (d[f"in_{t}"] == (c.loc[d.index, f"n_{t}"] > 0)).all()
+        ok &= (d.nss_n_solutions == c.loc[d.index, "n_nss_two_body_orbit"]).all()
+        ok &= (d.nss_n_resolved_pairs == c.loc[d.index, "n_nss_resolved_pair"]).all()
+        check("dynamics: membership flags equal the counts table", ok)
+        check("dynamics: binary_evidence consistent with n_binary_evidence",
+              (d.binary_evidence.fillna("").str.split(";").map(lambda v: len([e for e in v if e])) ==
+               d.n_binary_evidence).all())
     print(f"\n{sum(results)}/{len(results)} checks passed")
     sys.exit(0 if all(results) else 1)
 
