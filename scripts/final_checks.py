@@ -9,7 +9,7 @@ Usage: python scripts/final_checks.py
 """
 import json, pathlib, sys
 import numpy as np, pandas as pd, pyarrow as pa, pyarrow.parquet as pq
-from galah_dr4x.common import REPO, load_config, path, read_parquet_pd, votable_header_ok
+from galah_dr4x.common import REPO, load_config, path, read_gaia_source_pd, read_parquet_pd, votable_header_ok
 
 results = []
 
@@ -65,11 +65,14 @@ def main():
         sch = pq.read_schema(f)
         cols = ["sobject_id", "gaiadr4_source_id", "galah_role", "source_id"] + (
             ["source_id_secondary"] if "source_id_secondary" in sch.names else [])
-        d = read_parquet_pd(f, columns=cols)
-        per_table_rows[t] = d.sobject_id.value_counts()
+        d = read_parquet_pd(f, columns=cols + (["row_origin"] if "row_origin" in sch.names else []))
+        n_file = len(d)
         bad = []
-        if len(d) != s["rows"]:
-            bad.append(f"sidecar rows {s['rows']} != {len(d)}")
+        if n_file != s["rows"]:
+            bad.append(f"sidecar rows {s['rows']} != {n_file}")
+        if "row_origin" in d:  # gaia_source filled to one row per GALAH spectrum: check ESA rows here
+            d = d[d.row_origin == "gaia_source"].drop(columns="row_origin")
+        per_table_rows[t] = d.sobject_id.value_counts()
         if not all(sch.field(c).type == pa.int64() for c in ["sobject_id", "gaiadr4_source_id"]):
             bad.append("id dtype")
         if not d.sobject_id.isin(star_id.index).all():
@@ -101,11 +104,29 @@ def main():
         ok &= (c[f"n_{t}"].reindex(vc_.index) == vc_).all() and c[f"n_{t}"].sum() == vc_.sum()
     check("counts table matches the table files", ok)
 
-    g = read_parquet_pd(tdir / "gaia_source.parquet", columns=["sobject_id"])
+    g = read_gaia_source_pd(tdir / "gaia_source.parquet", columns=["sobject_id"])
     in_gs = m.loc[matched, "dr4_in_gaia_source"]
     gs_expected = set(m.loc[matched & (in_gs.reindex(m.index) != False), "sobject_id"])  # noqa: E712
     check("gaia_source has exactly the stars whose counterpart is in gaia_source",
           set(g.sobject_id) == gs_expected, f"{len(g):,} vs {len(gs_expected):,}")
+    gfull = read_parquet_pd(tdir / "gaia_source.parquet", columns=["sobject_id", "gaiadr4_source_id", "row_origin",
+                            "dr4_duplicate_source_id", "parallax", "phot_g_mean_mag"]).set_index("sobject_id")
+    oc = gfull.row_origin.value_counts().to_dict()
+    n_dup = int((matched & (in_gs.reindex(m.index) == False)).sum())  # noqa: E712
+    check("gaia_source: one row per GALAH spectrum; row_origin counts add up",
+          len(gfull) == len(m) and gfull.index.is_unique and oc.get("gaia_source") == len(gs_expected)
+          and oc.get("all_source: DR4 duplicate pair") == n_dup and oc.get("no DR4 counterpart") == (~matched).sum(), str(oc))
+    fa = gfull[gfull.row_origin == "all_source: DR4 duplicate pair"]
+    asx = read_parquet_pd(tdir / "all_source_astrometry.parquet", columns=["sobject_id", "parallax"]).set_index("sobject_id")
+    mi = m.set_index("sobject_id")
+    hasdup = mi.loc[fa.index, "dr4_duplicate_loser_source_id"].notna()
+    check("gaia_source filled rows: ids, astrometry from all_source, G from the duplicate entry",
+          (fa.gaiadr4_source_id == mi.loc[fa.index, "gaiadr4_source_id"]).all()
+          and np.array_equal(fa.parallax.to_numpy(float), asx.loc[fa.index, "parallax"].to_numpy(float), equal_nan=True)
+          and (fa.dr4_duplicate_source_id[hasdup] == mi.loc[fa.index[hasdup], "dr4_duplicate_loser_source_id"]).all()
+          and np.allclose(fa.phot_g_mean_mag[hasdup].to_numpy(float),
+                          mi.loc[fa.index[hasdup], "dr4_duplicate_loser_phot_g_mean_mag"].to_numpy(float),
+                          atol=1e-5, equal_nan=True), f"{len(fa)} rows, {int(hasdup.sum())} with a duplicate entry")
     a = set(read_parquet_pd(tdir / "all_source_astrometry.parquet", columns=["sobject_id"]).sobject_id)
     special = set()
     for t in ["gaia_source_environment", "crowded_field_source"]:
@@ -120,7 +141,7 @@ def main():
     check("vari_classifier_result: one is_primary per star", (v.groupby("sobject_id").is_primary.sum() == 1).all())
     n = read_parquet_pd(tdir / "nss_two_body_orbit.parquet", columns=["sobject_id", "adopted_in_gaia_source"])
     k = n.groupby("sobject_id").adopted_in_gaia_source.sum()
-    gs = read_parquet_pd(tdir / "gaia_source.parquet", columns=["sobject_id", "astrometry_origin"]).set_index("sobject_id")
+    gs = read_gaia_source_pd(tdir / "gaia_source.parquet", columns=["sobject_id", "astrometry_origin"]).set_index("sobject_id")
     want = set(gs.index[gs.astrometry_origin == "nss_two_body_orbit"])
     check("nss_two_body_orbit: one adopted row exactly for stars with astrometry_origin nss_two_body_orbit",
           k.max() <= 1 and set(k.index[k == 1]) == want, f"{(k == 1).sum():,} vs {len(want):,}")
@@ -163,7 +184,7 @@ def main():
               and (d.gaiadr4_source_id.dropna() == m.set_index("sobject_id").gaiadr4_source_id.dropna()).all()
               and d.gaiadr4_source_id.isna().sum() == (~matched).sum())
         check("dynamics: VOTable header valid (TOPCAT)", votable_header_ok(pq.read_schema(df)))
-        gsd = read_parquet_pd(tdir / "gaia_source.parquet", columns=["sobject_id", "parallax", "pmra", "pmdec",
+        gsd = read_gaia_source_pd(tdir / "gaia_source.parquet", columns=["sobject_id", "parallax", "pmra", "pmdec",
                               "radial_velocity", "pmra_pmdec_corr"]).set_index("sobject_id")
         x = d[d.astrometry_source == "gaia_source"]
         ok = all(np.array_equal(x[c].to_numpy(float), gsd.loc[x.index, c].to_numpy(float), equal_nan=True)

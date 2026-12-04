@@ -18,7 +18,7 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
-from galah_dr4x.common import REPO, git_state, load_config, path, read_parquet_pd  # noqa: E402
+from galah_dr4x.common import REPO, git_state, load_config, path, read_gaia_source_pd, read_parquet_pd  # noqa: E402
 from fix_table_metadata import _same_col  # noqa: E402  (same folder)
 
 SHOW = {  # columns listed in the doc for the small tables (besides sobject_id, source_id)
@@ -75,6 +75,9 @@ def main():
     if "gaia_source_with_rv" in dropped:
         w = pq.read_table(ddir / "gaia_source_with_rv.parquet").sort_by("sobject_id")
         g = pq.read_table(out / "gaia_source.parquet")
+        if "row_origin" in g.column_names:  # ESA rows only (gaia_source_fill.py adds others)
+            g = g.filter(pc.equal(g["row_origin"], "gaia_source")).drop(
+                ["row_origin", "dr4_duplicate_source_id", "photometry_source_id"])
         g = g.filter(pc.is_valid(g["radial_velocity"])).sort_by("sobject_id")
         assert w.column_names == g.column_names and w.num_rows == g.num_rows, "gaia_source_with_rv: shape differs"
         bad = [c for c in w.column_names if not _same_col(w[c], g[c])]
@@ -82,7 +85,7 @@ def main():
         print(f"gaia_source_with_rv: {w.num_rows:,} rows identical to gaia_source rows with radial_velocity")
     if "crowded_field_source" in dropped:
         c = read_parquet_pd(ddir / "crowded_field_source.parquet")
-        g = read_parquet_pd(out / "gaia_source.parquet",
+        g = read_gaia_source_pd(out / "gaia_source.parquet",
                             columns=["sobject_id", "source_id", "ra", "dec", "parallax", "pmra", "pmdec",
                                      "phot_g_mean_mag", "astrometry_origin"]).set_index("sobject_id")
         for _, r in c.iterrows():

@@ -23,7 +23,7 @@ Usage: python scripts/tables_flags.py
 """
 import argparse, datetime, json, os, pathlib, sys
 import numpy as np, pandas as pd, pyarrow as pa, pyarrow.parquet as pq
-from galah_dr4x.common import fix_votable_meta, REPO, git_state, load_config, path, read_parquet_pd, write_sidecar
+from galah_dr4x.common import fix_votable_meta, read_gaia_source_pd, REPO, git_state, load_config, path, read_parquet_pd, write_sidecar
 
 
 def rewrite_with_column(f, name, values, info):
@@ -61,7 +61,7 @@ def nss_adopted_flag(tdir, rule):
     ast = ["parallax", "pmra", "pmdec"]
     n = read_parquet_pd(f, columns=["sobject_id", "solution_type"] + ast)
     n["row"] = np.arange(len(n))
-    g = read_parquet_pd(tdir / "gaia_source.parquet", columns=["sobject_id", "astrometry_origin"] + ast)
+    g = read_gaia_source_pd(tdir / "gaia_source.parquet", columns=["sobject_id", "astrometry_origin"] + ast)
     x = n.merge(g, on="sobject_id", how="left", suffixes=("", "_gs"), validate="many_to_one")
     assert len(x) == len(n)
     x = x[x.astrometry_origin == "nss_two_body_orbit"].copy()
@@ -109,7 +109,8 @@ def counts(cfg, tdir, out):
     assert res.sobject_id.is_unique
     for f in sorted(tdir.glob("*.parquet")):
         t = f.name[:-len(".parquet")]
-        s = read_parquet_pd(f, columns=["sobject_id"]).sobject_id.value_counts()
+        s = (read_gaia_source_pd(f, columns=["sobject_id"]) if t == "gaia_source"  # ESA rows only
+             else read_parquet_pd(f, columns=["sobject_id"])).sobject_id.value_counts()
         assert s.index.isin(res.sobject_id).all()
         res[f"n_{t}"] = res.sobject_id.map(s).fillna(0).astype("int16")
     res["sobject_id"] = res.sobject_id.astype("int64")

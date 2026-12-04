@@ -68,6 +68,14 @@ ADDED_COLUMNS = {
                    "Which id of this row is the GALAH counterpart: source (source_id) or secondary (source_id_secondary)"),
     "adopted_in_gaia_source": ("boolean", "meta.code",
                                "This solution's parallax/pmra/pmdec are the ones in gaia_source (galah_gaia_dr4 tables_flags.py)"),
+    "row_origin": ("unicodeChar", "meta.code",
+                   "Where this row comes from: gaia_source (ESA's row); all_source: DR4 duplicate pair (counterpart not "
+                   "in gaia_source; values from all_source_* tables, see photometry_source_id); no DR4 counterpart (blank)"),
+    "dr4_duplicate_source_id": ("long", "meta.id.cross",
+                                "Other entry of the DR4 duplicate pair (quality_flag bit 3 'loser'), for row_origin all_source"),
+    "photometry_source_id": ("long", "meta.id.cross",
+                             "source_id whose all_source_photometry / all_source_rvs values fill this row (the duplicate "
+                             "entry carries them), for row_origin all_source"),
     "is_primary": ("boolean", "meta.code",
                    "Row from the Ovr (overall) classifier, one per source (galah_gaia_dr4 tables_flags.py)"),
 }
@@ -142,3 +150,17 @@ def votable_header_ok(schema):
     except ET.ParseError:
         return False
     return votable_field_names(schema) == schema.names
+
+
+def read_gaia_source_pd(path_, columns=None, esa_only=True):
+    """tables/gaia_source as pandas. The file also holds filled rows for GALAH stars whose counterpart is not in
+    ESA's gaia_source (column row_origin, scripts/gaia_source_fill.py); esa_only keeps ESA's rows only."""
+    import pyarrow.parquet as pq
+    has = "row_origin" in pq.read_schema(path_).names
+    cols = None if columns is None else list(dict.fromkeys(list(columns) + (["row_origin"] if has else [])))
+    d = read_parquet_pd(path_, columns=cols)
+    if has and esa_only:
+        d = d[d.row_origin == "gaia_source"]
+        if columns is not None and "row_origin" not in columns:
+            d = d.drop(columns="row_origin")
+    return d

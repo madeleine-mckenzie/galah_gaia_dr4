@@ -9,14 +9,16 @@ Rules (config `dynamics`):
               adopted_in_gaia_source (DR4 known issue for OrbitalPoorlyConstrained / AstroSpectroSB2), that
               row's ra/dec/parallax/pm and errors (correlations null); if the counterpart is not in gaia_source
               (DR4 duplicate pairs), all_source_astrometry. `astrometry_source` says which.
-  RV          gaia_source radial_velocity; else all_source_rvs radial_velocity_single. `rv_source` says which.
+  RV          gaia_source radial_velocity (for duplicate pairs: the duplicate entry's radial_velocity_single,
+              filled by gaia_source_fill.py); else all_source_rvs radial_velocity_single. `rv_source` says which.
   NSS orbit   one row per star from nss_two_body_orbit: the adopted_in_gaia_source row, else the first
               solution type in config dynamics.nss_preference. Spectroscopic K1/K2/gamma from the first row (same
               order) that has semi_amplitude_primary.
   nss_masses  the row with a two-sided m2 interval, else the first.
   binary_evidence  ';'-joined list of Gaia binary products the star is in (no thresholds on raw values):
               nss_orbit (two-body solution other than Pulsation*), nss_acceleration, nss_nonlinear_rv,
-              nss_multiple_orbits, rvs_orbit, eclipsing_binary, rv_assumed_sb2, resolved_pair, possible_blend.
+              nss_multiple_orbits, rvs_orbit, eclipsing_binary, rv_assumed_sb2, resolved_pair, dr4_duplicate_pair,
+              possible_blend.
 
 Usage: python scripts/dynamics_binarity.py
 """
@@ -25,7 +27,7 @@ import pathlib, re, sys
 import numpy as np, pandas as pd, pyarrow as pa, pyarrow.parquet as pq
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
-from galah_dr4x.common import VOT_KEY, load_config, path, read_parquet_pd, write_sidecar  # noqa: E402
+from galah_dr4x.common import VOT_KEY, load_config, path, read_gaia_source_pd, read_parquet_pd, write_sidecar  # noqa: E402
 
 CORR = ["ra_dec_corr", "ra_parallax_corr", "ra_pmra_corr", "ra_pmdec_corr", "dec_parallax_corr", "dec_pmra_corr",
         "dec_pmdec_corr", "parallax_pmra_corr", "parallax_pmdec_corr", "pmra_pmdec_corr"]
@@ -85,13 +87,22 @@ def main():
                           "ipd_frac_multi_peak", "ipd_gof_harmonic_amplitude", "phot_g_mean_mag", "bp_rp",
                           "distance_gspphot", "l", "b", "radial_velocity", "radial_velocity_error",
                           "radial_velocity_origin", "rv_nb_transits", "has_systemic_rv", "vbroad", "vbroad_error"]
-    gs = rd("gaia_source", ["sobject_id"] + gcols).set_index("sobject_id")
+    gs = read_gaia_source_pd(T / "gaia_source.parquet", ["sobject_id"] + gcols + ["row_origin", "dr4_duplicate_source_id"],
+                             esa_only=False).set_index("sobject_id")  # includes filled duplicate-pair rows
     gmeta = gaia_fields(T / "gaia_source.parquet")
     res = res.join(gs, how="left")
     for c in gcols:
-        u, d = gmeta.get(c, (None, ""))
+        u, d = gmeta.get(c, (None, "")) if c in gmeta else (None, "")
         meta[c] = (u, f"gaia_source: {d}")
-    res["astrometry_source"] = np.where(res.index.isin(gs.index), "gaia_source", None)
+    dup = (res.row_origin == "all_source: DR4 duplicate pair").fillna(False).to_numpy(bool)
+    res["astrometry_source"] = np.where(res.row_origin == "gaia_source", "gaia_source",
+                                        np.where(dup, "all_source_astrometry", None))
+    res["dr4_duplicate_pair"] = dup
+    meta["dr4_duplicate_pair"] = (None, "Counterpart is a DR4 duplicate pair (preferred entry + quality_flag bit 3 "
+                                  "'loser'), only in all_source, not in ESA's gaia_source: mostly DR3 binaries / close "
+                                  "pairs. Astrometry from the preferred entry, photometry and RV from the duplicate entry")
+    meta["dr4_duplicate_source_id"] = (None, "The duplicate ('loser') entry of the DR4 pair, if dr4_duplicate_pair")
+    res = res.drop(columns="row_origin")
 
     nss = rd("nss_two_body_orbit", None)
     adopted = nss[nss.adopted_in_gaia_source.fillna(False).astype(bool)].set_index("sobject_id")
@@ -123,7 +134,7 @@ def main():
     for c in rcols:
         u, d = rmeta.get(c, (None, ""))
         meta[c] = (u, f"all_source_rvs: {d}")
-    res["rv_source"] = np.where(res.radial_velocity.notna(), "gaia_source", None)
+    res["rv_source"] = np.where(res.radial_velocity.notna(), np.where(dup, "all_source_rvs (duplicate entry)", "gaia_source"), None)
     use = res.radial_velocity.isna() & res.radial_velocity_single.notna()
     res.loc[use, "radial_velocity"] = res.loc[use, "radial_velocity_single"]
     res.loc[use, "radial_velocity_error"] = res.loc[use, "radial_velocity_single_error"]
@@ -225,7 +236,7 @@ def main():
           "nss_nonlinear_rv": res.in_nss_non_linear_spectro, "nss_multiple_orbits": res.in_nss_multiple_orbits,
           "rvs_orbit": res.in_rvs_two_body_orbit, "eclipsing_binary": res.in_vari_eclipsing_binary,
           "rv_assumed_sb2": res.rv_assumed_sb2.fillna(False).astype(bool),
-          "resolved_pair": res.nss_n_resolved_pairs > 0, "possible_blend": res.possible_blend.fillna(False).astype(bool)}
+          "resolved_pair": res.nss_n_resolved_pairs > 0, "dr4_duplicate_pair": res.dr4_duplicate_pair, "possible_blend": res.possible_blend.fillna(False).astype(bool)}
     evm = pd.DataFrame({k: np.asarray(v, bool) for k, v in ev.items()}, index=res.index)
     res["n_binary_evidence"] = evm.sum(axis=1).astype("int16")
     names = np.array(list(ev))
@@ -233,7 +244,7 @@ def main():
     meta["n_binary_evidence"] = (None, "Number of entries in binary_evidence")
     meta["binary_evidence"] = (None, "Gaia binary products this star is in: nss_orbit (non-Pulsation two-body "
                                "solution), nss_acceleration, nss_nonlinear_rv, nss_multiple_orbits, rvs_orbit, "
-                               "eclipsing_binary, rv_assumed_sb2, resolved_pair, possible_blend. No thresholds on raw values")
+                               "eclipsing_binary, rv_assumed_sb2, resolved_pair, dr4_duplicate_pair, possible_blend. No thresholds on raw values")
 
     # --- write ----------------------------------------------------------------------------------------
     res = res.reset_index()

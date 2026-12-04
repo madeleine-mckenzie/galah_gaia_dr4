@@ -12,6 +12,7 @@ set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
 source env/load_env.sh
 python -u scripts/tables_flags.py
+python -u scripts/gaia_source_fill.py
 python -u scripts/neighbours_assemble.py
 python -u scripts/dynamics_binarity.py
 python -u scripts/investigate_no_candidate.py
