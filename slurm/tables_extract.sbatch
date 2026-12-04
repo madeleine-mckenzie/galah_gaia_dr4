@@ -2,7 +2,7 @@
 # Step 4a: extract rows of all Gaia DR4 tables for matched GALAH stars, one array task per region slice.
 # Submit from the repo root:  sbatch --array=0-59%30 slurm/tables_extract.sbatch
 # Tested 2026-12-03: ~25 s per dense region for all tables -> ~10-15 min per task with 60 tasks.
-#SBATCH -p kipac
+#SBATCH -p kipac,hns          # either partition, whichever starts first (KIPAC_PARTITION.md)
 #SBATCH -J tb_extract
 #SBATCH -c 2
 #SBATCH --mem=8G
