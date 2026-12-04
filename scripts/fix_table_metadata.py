@@ -13,7 +13,7 @@ import datetime, json, os, pathlib, sys
 import pyarrow.parquet as pq
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
-from galah_dr4x.common import fix_votable_meta, git_state, votable_field_names  # noqa: E402
+from galah_dr4x.common import fix_votable_meta, git_state, votable_header_ok  # noqa: E402
 
 
 def _same_col(a, b):
@@ -49,7 +49,7 @@ def main():
     d = pathlib.Path(sys.argv[1])
     for f in sorted(p for p in d.glob("*.parquet") if not p.name.endswith(".tmp.parquet")):
         t = pq.read_table(f)
-        if votable_field_names(t) == t.column_names and b"parquet.avro.schema" not in (t.schema.metadata or {}):
+        if votable_header_ok(t.schema) and b"parquet.avro.schema" not in (t.schema.metadata or {}):
             print(f"{f.name:40s} already fine")
             continue
         t2 = fix_votable_meta(t)
@@ -57,13 +57,13 @@ def main():
         pq.write_table(t2, tmp, compression="zstd")
         back = pq.read_table(tmp)
         assert_same_data(t, back, f.name)
-        assert votable_field_names(back) == back.column_names, f"{f.name}: header still wrong"
+        assert votable_header_ok(back.schema), f"{f.name}: header still wrong"
         os.replace(tmp, f)
         side_f = pathlib.Path(str(f) + ".json")
         side = json.loads(side_f.read_text())
         side["votable_header_fixed"] = {
-            "what": "embedded IVOA.VOTable-Parquet header now lists every column (added FIELDs for our columns); "
-                    "stale parquet.avro.schema removed; data unchanged (checked)",
+            "what": "embedded IVOA.VOTable-Parquet header now lists every column (added FIELDs for our columns) and is "
+                    "valid XML (description text escaped); stale parquet.avro.schema removed; data unchanged (checked)",
             "script": sys.argv[0], "git": git_state(), "slurm_job_id": os.environ.get("SLURM_JOB_ID"),
             "utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
         side_f.write_text(json.dumps(side, indent=1, default=str))

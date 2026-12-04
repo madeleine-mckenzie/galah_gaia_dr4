@@ -85,6 +85,12 @@ def convert_column(arr: pa.ChunkedArray, name: str):
     raise TypeError(f"{name}: unsupported type {t}")
 
 
+def ascii_only(text):
+    """FITS headers are ASCII: transliterate (Abbé -> Abbe) and drop anything else."""
+    import unicodedata
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+
+
 def column_meta(pt: pa.Table):
     """Units and descriptions per column from the embedded VOTable header (if any)."""
     import xml.etree.ElementTree as ET
@@ -159,9 +165,9 @@ def convert(src: pathlib.Path, out_dir: pathlib.Path):
     for i, name in enumerate(pt.column_names, start=1):
         unit, desc = meta.get(name, (None, None))
         if unit:
-            hdu.header[f"TUNIT{i}"] = unit
+            hdu.header[f"TUNIT{i}"] = ascii_only(unit)
         if desc:
-            hdu.header[f"TCOMM{i}"] = desc[:68]
+            hdu.header[f"TCOMM{i}"] = ascii_only(desc)[:68]
     hdu.writeto(dst, overwrite=True)
     del hdu
     del tab, cols

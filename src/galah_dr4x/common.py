@@ -107,6 +107,13 @@ def fix_votable_meta(table):
                    f'        <DESCRIPTION>\n          {escape(desc)}\n        </DESCRIPTION>\n      </FIELD>\n')
     start, end = (blocks[0].start(), blocks[-1].end()) if blocks else (vot.index("</TABLE>"),) * 2
     vot = vot[:start] + "".join(new) + vot[end:]
+    # some mirror headers have unescaped markup in descriptions (nss_acceleration_astro: "Fcms / <Fg>"),
+    # which makes the whole header invalid XML; escape description text (idempotent)
+    from xml.sax.saxutils import unescape
+    vot = re.sub(r"(<DESCRIPTION>)(.*?)(</DESCRIPTION>)",
+                 lambda mm: mm.group(1) + escape(unescape(mm.group(2))) + mm.group(3), vot, flags=re.S)
+    import xml.etree.ElementTree as ET
+    ET.fromstring(vot.encode())  # must be well-formed XML
     md[VOT_KEY] = vot.encode()
     for k in (b"parquet.avro.schema", b"writer.model.name"):
         md.pop(k, None)
@@ -122,3 +129,16 @@ def votable_field_names(table_or_schema):
     if vot is None:
         return None
     return re.findall(r'<FIELD\b[^>]*?\bname="([^"]+)"', vot.decode(), re.S)
+
+
+def votable_header_ok(schema):
+    """True if the embedded VOTable header (if any) is well-formed XML and lists exactly the columns."""
+    import xml.etree.ElementTree as ET
+    vot = (schema.metadata or {}).get(VOT_KEY)
+    if vot is None:
+        return True
+    try:
+        ET.fromstring(vot)
+    except ET.ParseError:
+        return False
+    return votable_field_names(schema) == schema.names

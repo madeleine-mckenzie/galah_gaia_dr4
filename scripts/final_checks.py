@@ -9,7 +9,7 @@ Usage: python scripts/final_checks.py
 """
 import json, pathlib, sys
 import numpy as np, pandas as pd, pyarrow as pa, pyarrow.parquet as pq
-from galah_dr4x.common import REPO, load_config, path, read_parquet_pd, votable_field_names
+from galah_dr4x.common import REPO, load_config, path, read_parquet_pd, votable_header_ok
 
 results = []
 
@@ -88,8 +88,9 @@ def main():
         check(f"table {t}", not bad, "; ".join(bad) or f"{len(d):,} rows, {d.sobject_id.nunique():,} stars")
     check("tables: all from one commit", len(commits) == 1, ", ".join(c[:7] for c in commits))
     # TOPCAT/STILTS index the embedded VOTable header by column position: it must list every column
-    bad_hdr = [f.stem for f in files if votable_field_names(pq.read_schema(f)) not in (None, pq.read_schema(f).names)]
-    check("tables: VOTable header lists exactly the file's columns (TOPCAT)", not bad_hdr, ", ".join(bad_hdr))
+    bad_hdr = [f.stem for f in files if not votable_header_ok(pq.read_schema(f))]
+    check("tables: VOTable header is valid XML and lists exactly the file's columns (TOPCAT)", not bad_hdr,
+          ", ".join(bad_hdr))
 
     cf = out / "galah_dr4_gaia_dr4_table_counts.parquet"
     c = read_parquet_pd(cf).set_index("sobject_id")
