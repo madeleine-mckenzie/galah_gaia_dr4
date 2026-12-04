@@ -57,3 +57,68 @@ def read_parquet_pd(path_, columns=None):
     import pyarrow.parquet as pq
     t = pq.read_table(path_, columns=columns)
     return t.to_pandas(types_mapper={pa.int64(): pd.Int64Dtype()}.get)
+
+
+# Descriptions for the columns this project adds to the Gaia tables (used in the VOTable header).
+ADDED_COLUMNS = {
+    "sobject_id": ("long", "meta.id", "GALAH DR4 spectrum identifier (join key to the GALAH catalogue)"),
+    "gaiadr4_source_id": ("long", "meta.id.cross",
+                          "Gaia DR4 source_id matched to this GALAH spectrum (galah_dr4_gaia_dr4_match)"),
+    "galah_role": ("unicodeChar", "meta.code",
+                   "Which id of this row is the GALAH counterpart: source (source_id) or secondary (source_id_secondary)"),
+    "adopted_in_gaia_source": ("boolean", "meta.code",
+                               "This solution's parallax/pmra/pmdec are the ones in gaia_source (galah_gaia_dr4 tables_flags.py)"),
+    "is_primary": ("boolean", "meta.code",
+                   "Row from the Ovr (overall) classifier, one per source (galah_gaia_dr4 tables_flags.py)"),
+}
+VOT_KEY = b"IVOA.VOTable-Parquet.content"
+
+
+def fix_votable_meta(table):
+    """Make the embedded VOTable-Parquet header of a Gaia table match its columns.
+
+    The mirror's Parquet files carry a VOTable header (units, UCDs, descriptions) that TOPCAT/STILTS use
+    and index by column position; columns we add must get a FIELD there too, or TOPCAT fails with
+    ArrayIndexOutOfBoundsException. The Avro schema copied from the mirror is dropped (it is stale).
+    Tables without a VOTable header are returned unchanged.
+    """
+    import re
+    from xml.sax.saxutils import escape
+    md = dict(table.schema.metadata or {})
+    if VOT_KEY not in md:
+        return table
+    vot = md[VOT_KEY].decode()
+    blocks = list(re.finditer(r"[ \t]*<FIELD\b.*?</FIELD>\s*\n|[ \t]*<FIELD\b[^>]*/>\s*\n", vot, re.S))
+    names = [re.search(r'\bname="([^"]+)"', b.group(0)).group(1) for b in blocks]
+    by_name = {n: b.group(0) for n, b in zip(names, blocks)}
+    assert len(by_name) == len(names), "duplicate FIELD names in header"
+    extra = [c for c in table.column_names if c not in by_name]
+    gone = [n for n in names if n not in table.column_names]
+    assert not gone, f"header FIELDs without a column: {gone}"
+    new = []
+    for c in table.column_names:
+        if c in by_name:
+            new.append(by_name[c])
+            continue
+        assert c in ADDED_COLUMNS, f"no description for added column {c}"
+        dt, ucd, desc = ADDED_COLUMNS[c]
+        size = ' arraysize="*"' if dt == "unicodeChar" else ""
+        new.append(f'      <FIELD name="{c}" datatype="{dt}"{size} ucd="{ucd}">\n'
+                   f'        <DESCRIPTION>\n          {escape(desc)}\n        </DESCRIPTION>\n      </FIELD>\n')
+    start, end = (blocks[0].start(), blocks[-1].end()) if blocks else (vot.index("</TABLE>"),) * 2
+    vot = vot[:start] + "".join(new) + vot[end:]
+    md[VOT_KEY] = vot.encode()
+    for k in (b"parquet.avro.schema", b"writer.model.name"):
+        md.pop(k, None)
+    out = table.replace_schema_metadata(md)
+    assert votable_field_names(out) == out.column_names
+    return out
+
+
+def votable_field_names(table_or_schema):
+    import re
+    schema = getattr(table_or_schema, "schema", table_or_schema)
+    vot = (schema.metadata or {}).get(VOT_KEY)
+    if vot is None:
+        return None
+    return re.findall(r'<FIELD\b[^>]*?\bname="([^"]+)"', vot.decode(), re.S)

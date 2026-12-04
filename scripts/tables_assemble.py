@@ -15,7 +15,7 @@ Usage: python scripts/tables_assemble.py [--tables a,b]
 """
 import argparse, json
 import numpy as np, pandas as pd, pyarrow as pa, pyarrow.compute as pc, pyarrow.parquet as pq
-from galah_dr4x.common import REPO, load_config, path, write_sidecar
+from galah_dr4x.common import fix_votable_meta, REPO, load_config, path, write_sidecar
 
 
 def main():
@@ -89,6 +89,7 @@ def main():
         # sort for readability (by star, then the table's own solution order)
         res = res.sort_by([("sobject_id", "ascending")])
         f = odir / f"{n}.parquet"
+        res = fix_votable_meta(res)  # header must list our added columns too (TOPCAT)
         pq.write_table(res, f, compression="zstd")
         per_star = pc.value_counts(res["sobject_id"]).field("counts").to_numpy()
         row = dict(table=n, rows=res.num_rows, extracted_rows=n_raw, galah_stars=int(len(per_star)),

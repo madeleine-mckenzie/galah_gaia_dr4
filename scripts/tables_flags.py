@@ -23,7 +23,7 @@ Usage: python scripts/tables_flags.py
 """
 import argparse, datetime, json, os, pathlib, sys
 import numpy as np, pandas as pd, pyarrow as pa, pyarrow.parquet as pq
-from galah_dr4x.common import REPO, git_state, load_config, path, read_parquet_pd, write_sidecar
+from galah_dr4x.common import fix_votable_meta, REPO, git_state, load_config, path, read_parquet_pd, write_sidecar
 
 
 def rewrite_with_column(f, name, values, info):
@@ -33,6 +33,7 @@ def rewrite_with_column(f, name, values, info):
         t = t.drop([name])
     assert len(values) == t.num_rows
     t = t.append_column(name, pa.array(values, type=pa.bool_()))
+    t = fix_votable_meta(t)  # header must list the new column too (TOPCAT)
     tmp = f.with_suffix(".tmp.parquet")
     pq.write_table(t, tmp, compression="zstd")
     os.replace(tmp, f)

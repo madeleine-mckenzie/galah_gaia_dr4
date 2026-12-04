@@ -2,14 +2,14 @@
 
 Checks: match table (rows, unique ids, int64 ids, method counts, clean provenance); every table file
 (sidecar row count, stars are matched stars, each row's id equals that star's match, one-to-one tables
-unique per star, pair roles consistent, int64 ids); counts table against the files; flags; coverage of
+unique per star, pair roles consistent, int64 ids, embedded VOTable header matches the columns); counts table against the files; flags; coverage of
 gaia_source and all_source against the match table; JSON sidecars present and from a clean commit.
 
 Usage: python scripts/final_checks.py
 """
 import json, pathlib, sys
 import numpy as np, pandas as pd, pyarrow as pa, pyarrow.parquet as pq
-from galah_dr4x.common import REPO, load_config, path, read_parquet_pd
+from galah_dr4x.common import REPO, load_config, path, read_parquet_pd, votable_field_names
 
 results = []
 
@@ -87,6 +87,9 @@ def main():
             bad.append("one-to-one table has repeated stars")
         check(f"table {t}", not bad, "; ".join(bad) or f"{len(d):,} rows, {d.sobject_id.nunique():,} stars")
     check("tables: all from one commit", len(commits) == 1, ", ".join(c[:7] for c in commits))
+    # TOPCAT/STILTS index the embedded VOTable header by column position: it must list every column
+    bad_hdr = [f.stem for f in files if votable_field_names(pq.read_schema(f)) not in (None, pq.read_schema(f).names)]
+    check("tables: VOTable header lists exactly the file's columns (TOPCAT)", not bad_hdr, ", ".join(bad_hdr))
 
     cf = out / "galah_dr4_gaia_dr4_table_counts.parquet"
     c = read_parquet_pd(cf).set_index("sobject_id")
