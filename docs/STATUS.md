@@ -6,7 +6,7 @@ including after resuming from a summary.
 ## State: products complete and validated
 - Products in `data/output/` ($SCRATCH) and a copy in **`~/galah_gaia_dr4_output/`** (4.7 GB, not purged,
   with README, docs, reports and `SHA256SUMS`, all checksums verified 2026-12-04).
-  Download: `rsync -avP mm104@dtn.sherlock.stanford.edu:galah_gaia_dr4_output/ ./galah_gaia_dr4_output/`
+  Download: `rsync -avP mm104@dtn.sherlock.stanford.edu:/home/users/mm104/galah_gaia_dr4_output/ ./galah_gaia_dr4_output/`
 - `scripts/final_checks.py`: **67/67 checks passed** (logs/deliver-54644262.out).
 - Match: 917,583 of 917,588 (917,179 Dr3Neighbourhood, 403 position, 1 manual), 5 unmatched
   (`docs/unmatched_stars.md`).
