@@ -10,7 +10,7 @@
    "no_neighbourhood_candidate;position_unusable": 4,
    "dr3_id_inconsistent;no_source_within_radius": 2
   },
-  "same_id_as_dr3": 884060,
+  "same_id_as_dr3": 884052,
   "n_candidates_hist": {
    "0": 400,
    "1": 830790,
@@ -33,12 +33,15 @@
   },
   "best_not_probable_match": 4445,
   "best_differs_from_nearest": 0,
-  "low_confidence": 2314,
+  "low_confidence": 2108,
   "dr4_not_in_gaia_source": 387,
   "dr4_shared_stars": 2,
-  "dr4_shared_sources": 1
+  "dr4_shared_sources": 1,
+  "position_with_duplicate_loser": 385,
+  "position_chosen_is_duplicate_loser": 0,
+  "position_low_confidence": 0
  },
- "angular_distance_ratio": 0.9999999996976443,
+ "angular_distance_ratio": 1.000000000056978,
  "distance_pct_mas": [
   0.144163116812706,
   0.9779521107673673,
