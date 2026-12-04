@@ -67,13 +67,13 @@ def nss_adopted_flag(tdir, rule):
     eq = np.ones(len(x), bool)
     for c in ast:  # exact equality: the adopted values are copied, not recomputed
         eq &= (x[c] == x[c + "_gs"]).fillna(False).to_numpy(bool)
-    x["eq"] = eq
+    x["same_ast"] = eq
     tie_rank = {s: i for i, s in enumerate(rule["tie_order"])}
     x["rank"] = x.solution_type.map(tie_rank).fillna(len(tie_rank))
     chosen, how = [], {"equal_astrometry": 0, "equal_astrometry_tie_broken": 0, "known_issue_no_gs_parallax": 0,
                        "none": 0}
     for sid, s in x.groupby("sobject_id", sort=False):
-        e = s[s.eq]
+        e = s[s.same_ast]
         if len(e) >= 1:
             if len(e) > 1:
                 # ties must be the same solution published twice
