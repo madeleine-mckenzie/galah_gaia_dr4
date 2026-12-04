@@ -51,8 +51,8 @@ def fmt(v):
         return ""
     if isinstance(v, (list, np.ndarray)):
         return "[" + ", ".join(fmt(x) for x in v) + "]"
-    if isinstance(v, float):
-        return "" if np.isnan(v) else f"{v:.6g}"
+    if isinstance(v, (float, np.floating)):
+        return "" if np.isnan(v) else f"{float(v):.6g}"
     return str(v)
 
 
@@ -100,7 +100,7 @@ def main():
              "These Gaia DR4 tables were extracted for the GALAH stars but are **not shipped** in `data/output/tables/`:",
              "they are redundant or hold only a handful of GALAH stars. Every row of the small ones is listed below, so",
              "nothing is lost. The list and the reasons are in `config/xmatch.yaml` (`tables.dropped`);",
-             "`scripts/tables_assemble.py` still builds them and moves them to `data/interim/dropped_tables/` on",
+             "`scripts/tables_assemble.py` still builds them and moves them to `data/interim/xmatch/dropped_tables/` on",
              "$SCRATCH (purged after 90 days). To ship one again, remove it from `tables.dropped` and rerun",
              "`tables_assemble.py` and `tables_flags.py`. Written by `scripts/drop_tables.py`.",
              "", "| table | GALAH rows | why dropped | use instead |", "|---|---:|---|---|"]
