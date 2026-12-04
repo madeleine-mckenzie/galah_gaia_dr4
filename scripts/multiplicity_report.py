@@ -88,14 +88,15 @@ def main():
              "Most lie 0.1-2\" away (crossmatch report, Fig. 5).\n")
     bins = [0, 0.2, 0.5, 1.0, 2.0, np.inf]; labels = ["< 0.2\"", "0.2-0.5\"", "0.5-1\"", "1-2\"", "> 2\""]
     extra["dist_bin"] = pd.cut(extra.ad_arcsec, bins, labels=labels, right=False)
-    extra["dmag_bin"] = pd.cut(extra.dmag.abs(), [0, 1, 2.5, np.inf], labels=["|dG| < 1", "|dG| 1-2.5", "|dG| > 2.5"], right=False)
+    extra["dmag_bin"] = pd.cut(extra.dmag.abs(), [0, 1, 2.5, np.inf], labels=["abs(dG) < 1", "abs(dG) 1-2.5", "abs(dG) > 2.5"], right=False)
     tab = pd.crosstab(extra.dist_bin, extra.dmag_bin.cat.add_categories("no G").fillna("no G"), dropna=False)
     L.append("Extra (non-chosen) candidates, by distance and |dG|:\n")
+    tab = tab[tab.sum(axis=1) > 0]  # drop empty distance bins
     L.append(tab.reset_index().rename(columns={"dist_bin": "distance"}).to_markdown(index=False) + "\n")
     L.append(f"Stars with an extra candidate within 1\" and |dG| <= 2.5 (a DR3 source that DR4 resolves into "
              f"comparable components): **{split_stars:,}**.\n")
     summary.append(("DR3 source with more than one DR4 candidate", len(multi)))
-    summary.append(("... with an extra candidate within 1\" and |dG| <= 2.5", split_stars))
+    summary.append(("... with an extra candidate within 1\" and abs(dG) <= 2.5", split_stars))
 
     # ---- 2. neighbours in the fibre ----
     L.append("## 2. DR4 sources that can fall in the fibre\n")
@@ -115,13 +116,19 @@ def main():
     t2 = pd.DataFrame(rows)
     L.append("Stars with at least one neighbour:\n\n" + md(t2) + "\n")
     pb = nb.possible_blend
+    in_asa = set(read_parquet_pd(out / cfg["tables"]["output_subdir"] / "all_source_astrometry.parquet", columns=["sobject_id"]).sobject_id)
+    n_not_asa = int((matched & ~m.sobject_id.isin(in_asa)).sum())
     npb = int(pb.fillna(False).sum())
     L.append(f"`possible_blend` (neighbours within {nc['blend_radius_arcsec']:g}\" add >= "
-             f"{nc['blend_min_flux_ratio']:.0%} of the star's G flux): **{pct(npb, NM)}** of matched stars; "
-             f"{int(pb.isna().sum()) - (N - NM):,} matched stars have no G for the counterpart and no flag.\n")
+             f"{nc['blend_min_flux_ratio']:.0%} of the star's G flux): **{pct(npb, NM)}** of matched stars. "
+             f"{int(pb.isna().sum()) - (N - NM):,} matched stars have no flag: {n_not_asa:,} whose counterparts are not in "
+             "all_source (source-environment / crowded-field only; not searched) and "
+             f"{int(pb.isna().sum()) - (N - NM) - n_not_asa:,} whose counterpart has no G.\n")
     o = bb.origin.value_counts().to_dict()
+    sea_sep = bb.loc[bb.origin == "sea", "sep_arcsec"]
     L.append(f"Neighbour origin: all_source {o.get('all_source', 0):,}, source-environment only {o.get('sea', 0):,} "
-             "rows. Source-environment components are mostly very close companions that only that analysis resolved.\n")
+             f"rows (companions resolved only by the source-environment analysis; median separation "
+             f"{sea_sep.median():.2f}\", 90% within {sea_sep.quantile(0.9):.2f}\").\n")
     summary.append(("DR4 neighbour within 2\" (any brightness)", int(t2.loc[t2.within == '2"', "any G"].iloc[0])))
     summary.append(("DR4 neighbour within 2\" with dg < 2.5", int(t2.loc[t2.within == '2"', "dg < 2.5"].iloc[0])))
     summary.append((f"possible_blend (>= {nc['blend_min_flux_ratio']:.0%} flux within {nc['blend_radius_arcsec']:g}\")", npb))
@@ -136,9 +143,9 @@ def main():
         ax.plot(s, 100 * y, color=col, label=lab)
         ax.annotate(f"{100 * y[-1]:.1f}%", (s[-1], 100 * y[-1]), xytext=(4, 0), textcoords="offset points",
                     va="center", color=TEXT, fontsize=8)
-    ax.axvline(1.0, color=TEXT2, lw=0.8, ls=":"); ax.text(1.03, ax.get_ylim()[1] * 0.95, "fibre radius ~1\"", color=TEXT2, fontsize=8, va="top")
+    ax.axvline(1.0, color=TEXT2, lw=0.8, ls=":"); ax.text(1.05, ax.get_ylim()[1] * 0.97, "fibre radius ~1\"", color=TEXT2, fontsize=8, va="top")
     ax.set_xlabel("separation of the nearest neighbour [arcsec]"); ax.set_ylabel("matched GALAH stars [%]")
-    ax.set_title("GALAH stars with a DR4 neighbour closer than s"); ax.legend(loc="upper left")
+    ax.set_title("GALAH stars with a DR4 neighbour closer than s"); ax.legend(loc="center right")
     ax.set_xlim(0, nc["max_radius_arcsec"] * 1.08)
     f1 = save(fig, figdir, "01_neighbour_fraction.png")
 
@@ -149,7 +156,7 @@ def main():
     fig.colorbar(hb, ax=ax, label="star-neighbour pairs")
     ax.axhline(2.5, color=C2, lw=1.2); ax.text(4.9, 2.3, "dg = 2.5 (10% flux)", color=TEXT, ha="right", va="top", fontsize=8)
     ax.axvline(nc["blend_radius_arcsec"], color=TEXT2, lw=0.8, ls=":")
-    ax.text(nc["blend_radius_arcsec"] + 0.05, 9.5, f"blend radius {nc['blend_radius_arcsec']:g}\"", color=TEXT2, fontsize=8, va="top")
+    ax.text(nc["blend_radius_arcsec"] + 0.05, -2.9, f"blend radius {nc['blend_radius_arcsec']:g}\"", color=TEXT2, fontsize=8, va="top")
     ax.set_xlabel("separation [arcsec]"); ax.set_ylabel("dg = G(neighbour) - G(GALAH star) [mag], clipped")
     ax.set_title("DR4 neighbours of GALAH stars"); ax.invert_yaxis()
     f2 = save(fig, figdir, "02_sep_vs_dg.png")
@@ -162,7 +169,7 @@ def main():
     fig, axs = plt.subplots(1, 2, figsize=(9, 3.4))
     t3 = []
     for ax, col, edges, lab in [(axs[0], "phot_g_mean_mag", np.arange(8, 17.1, 1.0), "GALAH-file G [mag]"),
-                                (axs[1], "absb", np.array([0, 5, 10, 15, 20, 30, 45, 60, 90]), "|Galactic latitude| [deg]")]:
+                                (axs[1], "absb", np.array([0, 5, 10, 15, 20, 30, 45, 60, 90]), "abs(Galactic latitude) [deg]")]:
         x = mm[col].astype(float)
         k = pd.cut(x, edges, right=False)
         g = mm.groupby(k, observed=True).possible_blend.agg(["mean", "size"])

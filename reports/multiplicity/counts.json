@@ -1,0 +1,11 @@
+{
+ "DR3 source with more than one DR4 candidate": 86398,
+ "... with an extra candidate within 1\" and abs(dG) <= 2.5": 19910,
+ "DR4 neighbour within 2\" (any brightness)": 128140,
+ "DR4 neighbour within 2\" with dg < 2.5": 28615,
+ "possible_blend (>= 10% flux within 3\")": 31523,
+ "... of which flagged only because of a possible unflagged duplicate": 256,
+ "in DR4 nss_resolved_pair": 47091,
+ "unresolved binary in a DR4 NSS / RVS-orbit / eclipsing table": 163844,
+ "possible_blend or in any NSS table (either kind of multiple)": 193806
+}
