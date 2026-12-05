@@ -35,8 +35,26 @@ def main():
           and pq.read_schema(mf).field("gaiadr3_source_id").type == pa.int64())
     vc = m.match_method.value_counts().to_dict()
     matched = m.gaiadr4_source_id.notna()
-    check("match: methods add up", vc.get("dr3_neighbourhood", 0) + vc.get("position", 0) + vc.get("manual", 0) == matched.sum()
-          and vc.get("none", 0) == (~matched).sum(), str(vc))
+    check("match: methods add up", vc.get("dr3_neighbourhood", 0) + vc.get("position", 0) + vc.get("manual", 0)
+          + vc.get("dr4_duplicate_pair", 0) == matched.sum() and vc.get("none", 0) == (~matched).sum(), str(vc))
+    cf = out / "galah_dr4_gaia_dr4_match_corrections.parquet"
+    cor = read_parquet_pd(cf)
+    rem = cor[cor.correction == "dr4_duplicate_pair_rematch"].set_index("sobject_id")
+    mi = m.set_index("sobject_id")
+    check("corrections: every rematch applied (new id, method, loser recorded, old id kept as id candidate)",
+          len(rem) == vc.get("dr4_duplicate_pair", 0)
+          and (mi.loc[rem.index, "gaiadr4_source_id"] == rem.new_gaiadr4_source_id).all()
+          and (mi.loc[rem.index, "match_method"] == "dr4_duplicate_pair").all()
+          and (mi.loc[rem.index, "dr4_duplicate_loser_source_id"] == rem.duplicate_loser_source_id).all()
+          and (mi.loc[rem.index, "id_candidate_dr4_source_id"] == rem.old_gaiadr4_source_id).all(), f"{len(rem)} rematches")
+    gl = cor[cor.correction == "g_from_duplicate_loser"].set_index("sobject_id")
+    check("corrections: loser-G stars keep their counterpart",
+          (mi.loc[gl.index, "gaiadr4_source_id"] == gl.old_gaiadr4_source_id).all()
+          and (mi.loc[gl.index, "dr4_duplicate_loser_source_id"] == gl.duplicate_loser_source_id).all(), f"{len(gl)} stars")
+    check("corrections: match table column 'correction' agrees with the corrections table",
+          mi.correction.value_counts().to_dict() == {k: v for k, v in cor.correction.value_counts().to_dict().items()
+                                                       if not k.startswith("unchanged")})
+    check("corrections: written from the same commit as the match table", side(cf)["git"]["commit"] == ms["git"]["commit"])
     check("match: every unmatched star has a reason", (m.loc[~matched, "unmatched_reason"].fillna("") != "").all())
     check("match: written from a clean commit", ms["git"]["dirty"] is False, ms["git"]["commit"][:7])
     man = {int(d["sobject_id"]): int(d["gaiadr4_source_id"]) for d in cfg["position_match"].get("manual") or []}
