@@ -36,7 +36,7 @@ def main():
     vc = m.match_method.value_counts().to_dict()
     matched = m.gaiadr4_source_id.notna()
     check("match: methods add up", vc.get("dr3_neighbourhood", 0) + vc.get("position", 0) + vc.get("manual", 0)
-          + vc.get("dr4_duplicate_pair", 0) == matched.sum() and vc.get("none", 0) == (~matched).sum(), str(vc))
+          + vc.get("dr4_duplicate_pair", 0) + vc.get("bright_source", 0) == matched.sum() and vc.get("none", 0) == (~matched).sum(), str(vc))
     cf = out / "galah_dr4_gaia_dr4_match_corrections.parquet"
     cor = read_parquet_pd(cf)
     rem = cor[cor.correction == "dr4_duplicate_pair_rematch"].set_index("sobject_id")
@@ -69,6 +69,14 @@ def main():
     man = {int(d["sobject_id"]): int(d["gaiadr4_source_id"]) for d in cfg["position_match"].get("manual") or []}
     mm_ = m[m.match_method == "manual"].set_index("sobject_id").gaiadr4_source_id
     check("match: manual matches as configured", {k: int(v) for k, v in mm_.items()} == man, str(man))
+    brs = {int(d["sobject_id"]): int(d["gaiadr4_source_id"]) for d in cfg["position_match"].get("bright_source") or []}
+    bm_ = m[m.match_method == "bright_source"].set_index("sobject_id")
+    check("match: bright_source matches as configured, position-only, not low_confidence",
+          {k: int(v) for k, v in bm_.gaiadr4_source_id.items()} == brs and (bm_.dr4_astrometry_origin == "bright_source_astrometry").all()
+          and not bm_.low_confidence.any() and bm_.dr4_ra.notna().all(), str(brs))
+    nid = m.match_method != "dr3_neighbourhood"
+    check("match: Dr3Neighbourhood columns null unless id-matched",
+          m.loc[nid, ["best_is_probable_match", "match_angular_distance_mas", "match_magnitude_difference"]].isna().all().all())
     fits = out / "galah_dr4_gaia_dr4_match.fits"
     if fits.exists():
         from astropy.io import fits as F
@@ -139,10 +147,11 @@ def main():
     gfull = read_parquet_pd(tdir / "gaia_source.parquet", columns=["sobject_id", "gaiadr4_source_id", "row_origin",
                             "dr4_duplicate_source_id", "parallax", "phot_g_mean_mag"]).set_index("sobject_id")
     oc = gfull.row_origin.value_counts().to_dict()
-    n_dup = int((matched & (in_gs.reindex(m.index) == False)).sum())  # noqa: E712
+    isb = (m.match_method == "bright_source")
+    n_dup = int((matched & (in_gs.reindex(m.index) == False) & ~isb).sum())  # noqa: E712
     check("gaia_source: one row per GALAH spectrum; row_origin counts add up",
           len(gfull) == len(m) and gfull.index.is_unique and oc.get("gaia_source") == len(gs_expected)
-          and oc.get("all_source: DR4 duplicate pair") == n_dup and oc.get("no DR4 counterpart") == (~matched).sum(), str(oc))
+          and oc.get("all_source: DR4 duplicate pair") == n_dup and oc.get("bright_source_astrometry", 0) == int(isb.sum()) and oc.get("no DR4 counterpart") == (~matched).sum(), str(oc))
     fa = gfull[gfull.row_origin == "all_source: DR4 duplicate pair"]
     asx = read_parquet_pd(tdir / "all_source_astrometry.parquet", columns=["sobject_id", "parallax"]).set_index("sobject_id")
     mi = m.set_index("sobject_id")

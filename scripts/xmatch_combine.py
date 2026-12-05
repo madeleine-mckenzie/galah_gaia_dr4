@@ -21,6 +21,14 @@ Rules (config/xmatch.yaml):
   manual          position_match.manual: stars identified by hand (with the evidence in reason). The position
                   search uses that entry's radius and must find the given DR4 id inside it; match_method
                   'manual', reason in manual_reason. Used for 06450285+0039450 (docs/unmatched_stars.md).
+  bright_source   position_match.bright_source: stars too bright for the regular DR4 processing (Aldebaran,
+                  Arcturus) whose only DR4 entry is in Bright_stars/BrightSourceAstrometry (position only, no
+                  parallax / pm / photometry). gaiadr4_source_id = that entry's source_id, match_method
+                  'bright_source', dr4_astrometry_origin 'bright_source_astrometry', reason in bright_source_reason.
+                  The entry must lie within that star's max_sep_arcsec of the 2MASS designation position.
+  Dr3Neighbourhood columns (best_is_probable_match, match_angular_distance_mas, match_magnitude_difference,
+                  match_pm_propagation, best_differs_from_nearest) describe the chosen counterpart, so they are
+                  null unless match_method is dr3_neighbourhood (the unused id candidate is id_candidate_dr4_source_id).
   low_confidence  id match whose chosen candidate is not probable_match and has |dmag| or distance
                   above the low_confidence thresholds (or no dmag). Flag only.
   shared          a DR4 source that is the best match of more than one GALAH star is flagged on every
@@ -33,7 +41,7 @@ import astropy.units as u
 from astropy.coordinates import SkyCoord
 from astropy_healpix import HEALPix
 from galah_dr4x import dr4_mirror as M
-from galah_dr4x.common import load_config, path, read_parquet_pd, write_sidecar
+from galah_dr4x.common import load_config, path, read_parquet_pd, tmass_name_pos, write_sidecar
 
 MAS_PER_DEG = 3.6e6
 
@@ -290,6 +298,25 @@ def main():
         near.to_parquet(idir / "position_candidates.parquet", index=False)
         write_sidecar(idir / "position_candidates.parquet", rows=len(near), position_match=cfg["position_match"])
 
+    # ---- very bright stars: bright_source_astrometry (position only) ----------------------------
+    bright = {int(d["sobject_id"]): d for d in cfg["position_match"].get("bright_source") or []}
+    out["bright_source_reason"] = pd.Series(pd.NA, index=out.index, dtype=object)
+    bright_sep = {}
+    if bright:
+        bt = ds.dataset(str(root / M.TABLES["BrightSourceAstrometry"] / "data"), format="parquet").to_table(
+            columns=["source_id", "ra", "dec", "ref_epoch", "matched_source_id"]).to_pandas().set_index("source_id")
+        for sid, d in bright.items():
+            b = bt.loc[int(d["gaiadr4_source_id"])]
+            assert out.loc[sid, "match_method"] == "none", f"bright_source {sid} already matched"
+            nra, ndec = tmass_name_pos([out.loc[sid, "tmass_id"]])
+            sep = SkyCoord(nra[0] * u.deg, ndec[0] * u.deg).separation(SkyCoord(b.ra * u.deg, b.dec * u.deg)).arcsec
+            assert sep < float(d["max_sep_arcsec"]), f"bright_source {sid}: entry {sep:.1f}\" from the 2MASS position"
+            out.loc[sid, "gaiadr4_source_id"] = int(d["gaiadr4_source_id"])
+            out.loc[sid, "match_method"] = "bright_source"
+            out.loc[sid, "bright_source_reason"] = d["reason"]
+            bright_sep[sid] = (sep, b.ra, b.dec)
+        print(f"bright_source matches: {len(bright_sep)}", flush=True)
+
     # ---- why unmatched ----------------------------------------------------------------------
     reason = pd.Series("", index=out.index, dtype=object)
     um = out.match_method == "none"
@@ -320,6 +347,14 @@ def main():
                     out[col] = out[col].astype(object)
                 out.loc[got.index, col] = got[col[4:]].values
         out.loc[got.index, "match_sep_arcsec"] = got["sep_arcsec"].values
+    for sid, (sep, bra, bdec) in bright_sep.items():
+        out.loc[sid, ["dr4_ra", "dr4_dec", "match_sep_arcsec"]] = [bra, bdec, sep]
+        out.loc[sid, "dr4_astrometry_origin"] = "bright_source_astrometry"
+        out.loc[sid, "dr4_in_gaia_source"] = False
+    # Dr3Neighbourhood columns describe the chosen counterpart only (were the unused id candidate's values before)
+    for col in ["best_is_probable_match", "match_angular_distance_mas", "match_magnitude_difference",
+                "match_pm_propagation", "best_differs_from_nearest"]:
+        out[col] = out[col].where(viaid)
     out["dr4_in_gaia_source"] = out["dr4_in_gaia_source"].astype("boolean")
     out["g_diff_galah_minus_dr4"] = out.phot_g_mean_mag - out.dr4_phot_g_mean_mag.astype(float)
     out["same_id_as_dr3"] = (out.gaiadr4_source_id == out.gaiadr3_source_id).astype("boolean")
@@ -356,6 +391,7 @@ def main():
         "matched_dr3_neighbourhood": int((out.match_method == "dr3_neighbourhood").sum()),
         "matched_position": int((out.match_method == "position").sum()),
         "matched_manual": int((out.match_method == "manual").sum()),
+        "matched_bright_source": int((out.match_method == "bright_source").sum()),
         "unmatched": int((out.match_method == "none").sum()),
         "unmatched_by_reason": out.loc[out.match_method == "none", "unmatched_reason"].value_counts().to_dict(),
         "same_id_as_dr3": int(out.same_id_as_dr3.fillna(False).sum()),

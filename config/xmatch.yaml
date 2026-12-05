@@ -58,6 +58,19 @@ position_match:
       radius_arcsec: 2.5                   # the source is 2.10" from the 2MASS position
       reason: "G and BP-RP in the GALAH file equal DR3 3125604523445696896 to 1 mmag; DR4 differs by the sample-wide offsets. Probably blended with 3125604592165173888 (2.45 arcsec, 0.8 mag fainter, common pm). docs/unmatched_stars.md"
 
+  # stars too bright for the regular DR4 processing: their only DR4 entry is in bright_source_astrometry
+  # (position only). match_method = 'bright_source'; evidence in docs/unmatched_stars.md. The entry must be
+  # within max_sep_arcsec of the 2MASS designation position (offsets = proper motion 2000 -> 2017.5).
+  bright_source:
+    - sobject_id: 141102003801353          # Aldebaran (alpha Tau), 2MASS 04355524+1630331
+      gaiadr4_source_id: 3313069967485704576
+      max_sep_arcsec: 10.0                 # 4.0": pm ~0.2"/yr x 17.5 yr
+      reason: "Aldebaran (alpha Tau). Only DR4 entry is bright_source_astrometry (position only, no parallax/pm/photometry), 4.0 arcsec from the 2MASS position = its proper motion 2000->2017.5. docs/unmatched_stars.md"
+    - sobject_id: 150210005801171          # Arcturus (alpha Boo), 2MASS 14153968+1910558
+      gaiadr4_source_id: 1233966596884553472
+      max_sep_arcsec: 45.0                 # 39.9": pm 2.3"/yr x 17.5 yr
+      reason: "Arcturus (alpha Boo). Only DR4 entry is bright_source_astrometry (position only, no parallax/pm/photometry), 39.9 arcsec from the 2MASS position = its proper motion (2.3 arcsec/yr) over 2000->2017.5. docs/unmatched_stars.md"
+
 # Step 3d: corrections of id matches whose DR4 counterpart is much fainter than the GALAH (DR3) G
 # (scripts/xmatch_corrections.py; diagnosis 2026-12-05 in reports/xmatch/README.md, "Faint counterparts").
 # Examined: dr3_neighbourhood matches with G(GALAH) - G(DR4) < -examine_min_dg. Our rules, not from a paper:

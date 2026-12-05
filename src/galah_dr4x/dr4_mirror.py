@@ -21,6 +21,7 @@ TABLES = {
                                       "AllSourcePhotometry", "AllSourceRvs"]},
     **{t: f"Astrophysical_parameters/{t}" for t in ["ApChem", "ApClass", "ApClassIr", "ApEmission", "ApHot",
                                                     "ApRvs", "ApXp", "ApXpSupp"]},
+    "BrightSourceAstrometry": "Bright_stars/BrightSourceAstrometry",  # one file, not region-partitioned
     "CrowdedFieldSource": "Crowded_fields/CrowdedFieldSource",
     "Dr3Neighbourhood": "Cross_match/Dr3Neighbourhood",
     "GaiaSourceEnvironment": "Source_environment/GaiaSourceEnvironment",
