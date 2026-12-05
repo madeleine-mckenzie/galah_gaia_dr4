@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit first: sidecars record the git state"; exit 1; }
-sub() { sbatch --parsable "$@"; }
+sub() { sbatch --parsable --kill-on-invalid-dep=yes "$@"; }
 c=$(sub slurm/combine_corrections.sbatch)
 x=$(sub --dependency=afterok:$c --array=0-59%30 slurm/tables_extract.sbatch)
 a=$(sub --dependency=afterok:$x slurm/tables_assemble.sbatch)
