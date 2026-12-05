@@ -180,7 +180,7 @@ def main():
     pph = pph.to_pandas().drop_duplicates("source_id").set_index("source_id") if pph is not None else pd.DataFrame(columns=["phot_g_mean_mag", "bp_rp"])
     pgs, _ = M.fetch(root, "gc_2rh", P, ["source_id", "astrometry_origin", "phot_g_mean_mag", "bp_rp", "ruwe"])
     pgs = pgs.to_pandas().drop_duplicates("source_id").set_index("source_id") if pgs is not None else pd.DataFrame(columns=["astrometry_origin", "phot_g_mean_mag", "bp_rp", "ruwe"])
-    assert ((pa_.quality_flag.fillna(0).astype(np.int64) >> bit) & 1).eq(0).all(), "a preferred entry is itself a loser"
+    assert not ((pa_.quality_flag.fillna(0).to_numpy(dtype=np.int64) >> bit) & 1).any(), "a preferred entry is itself a loser"
 
     # ---- apply ---------------------------------------------------------------------------------------
     out = m.set_index("sobject_id")
