@@ -38,6 +38,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--products", default="data/output")
     ap.add_argument("--tag", required=True)
+    ap.add_argument("--publish", action="store_true",
+                    help="also write <products>/galah_dr4_gaia_dr4_galah_validation.parquet (the published per-star table)")
     a = ap.parse_args()
     gv = load_config("config/galah_validation.yaml")
     P = path(a.products); gdir = path(gv["interim_dir"])
@@ -55,7 +57,8 @@ def main():
     st = st.rename(columns={c: f"galah_{c}" for c in st.columns if c not in ("sobject_id", "star_key", "tmass_id")})
     d = m[["sobject_id", "tmass_id", "gaiadr3_source_id", "gaiadr4_source_id", "match_method", "correction", "low_confidence",
            "dr4_phot_g_mean_mag", "dr4_duplicate_loser_phot_g_mean_mag", "dr4_parallax", "g_diff_galah_minus_dr4_any",
-           "same_id_as_dr3", "best_is_probable_match", "match_angular_distance_mas"]].merge(
+           "same_id_as_dr3", "best_is_probable_match", "match_angular_distance_mas"]
+          + [c for c in ["match_status", "match_note"] if c in m]].merge(
         st.drop(columns="tmass_id"), on="sobject_id", how="left", validate="one_to_one")
     assert d.star_key.notna().all(), "GALAH star missing from allstar"
     d = d.merge(ps.add_prefix("spec_").rename(columns={"spec_star_key": "star_key"}), on="star_key", how="left", validate="many_to_one")
@@ -156,6 +159,13 @@ def main():
     d.to_parquet(f, index=False)
     write_sidecar(f, products=str(P), thresholds=gv, totals=tot.to_dict(), by_category=by_cat.to_dict(orient="index"),
                   by_rv_source=by_src.to_dict(orient="index"), description=__doc__.split("Usage")[0].strip())
+    if a.publish:
+        pf = P / "galah_dr4_gaia_dr4_galah_validation.parquet"
+        d.to_parquet(pf, index=False)
+        write_sidecar(pf, products=str(P), thresholds=gv, totals=tot.to_dict(), by_category=by_cat.to_dict(orient="index"),
+                      galah_catalogues={"allstar": gv.get("allstar"), "allspec": gv.get("allspec")},
+                      description=__doc__.split("Usage")[0].strip())
+        print("published", pf)
 
 
 if __name__ == "__main__":

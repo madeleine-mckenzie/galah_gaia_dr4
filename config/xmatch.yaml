@@ -71,6 +71,19 @@ position_match:
       max_sep_arcsec: 45.0                 # 39.9": pm 2.3"/yr x 17.5 yr
       reason: "Arcturus (alpha Boo). Only DR4 entry is bright_source_astrometry (position only, no parallax/pm/photometry), 39.9 arcsec from the 2MASS position = its proper motion (2.3 arcsec/yr) over 2000->2017.5. docs/unmatched_stars.md"
 
+  # per-star notes (vetted by hand, 2026-12-05). Written to the match table as star_note = "<code>: <note>";
+  # for unmatched stars the code is the match_note (the reason). Evidence: docs/unmatched_stars.md,
+  # reports/validation/README.md (mismatch candidates), scripts/explore/explore_candidates.py.
+  star_notes:
+    - {sobject_id: 210115002201239, code: solar_spectrum_no_position, note: "VESTA: solar reference spectrum (sunlight reflected by Vesta); ra = dec = 0, nothing to match"}
+    - {sobject_id: 140708001701306, code: not_in_gaia_dr4, note: "alpha Centauri: not in Gaia DR4 (no gaia_source, all_source or bright_source_astrometry entry)"}
+    - {sobject_id: 140117002101037, code: no_source_at_position, note: "Checked_No_2MASS: no DR3 or DR4 source within 10 arcsec of the fibre position; SNR(ccd3) 2.5, likely sky. GALAH DR3 id is a field-wide placeholder"}
+    - {sobject_id: 140117002601219, code: galah_photometry_from_neighbour, note: "only DR4 source at the 2MASS position (0.09 arcsec; G 21.47, no astrometry). GALAH file G 20.02 / BP-RP 2.05 are those of DR4 3125489727561580416, 4.8 arcsec away (field 140117 ids are a placeholder); Ks 12.98 means a very red source; GALAH has no results (SNR 3)"}
+    - {sobject_id: 170506006401001, code: large_amplitude_variable, note: "long-period variable (vari_long_period_variable), BP-RP 5.4, G range 6.3 mag (vari_summary): |dG| = 1.05 is variability. DR4 splits the image into a duplicate group and fragments; gaia_source parallax -73.5 mas vs 1.16 mas in all_source_astrometry - do not use"}
+    - {sobject_id: 190210001601091, code: large_amplitude_variable, note: "YSO (vari_yso), G range 4.6 mag; only source within 3.9 arcsec of the DR3 position (same id): dG -2.6 is variability"}
+    - {sobject_id: 220220002701330, code: large_amplitude_variable, note: "YSO in the Orion Nebula (vari_yso), G range 3.3 mag; same id, only source within 3 arcsec"}
+    - {sobject_id: 220708002101032, code: large_amplitude_variable, note: "phot_variable_flag VARIABLE, G range 4.2 mag, BP-RP 2.7; same id, nearest other source 1.7 arcsec and 5 mag fainter"}
+
 # Step 3d: corrections of id matches whose DR4 counterpart is much fainter than the GALAH (DR3) G
 # (scripts/xmatch_corrections.py; diagnosis 2026-12-05 in reports/xmatch/README.md, "Faint counterparts").
 # Examined: dr3_neighbourhood matches with G(GALAH) - G(DR4) < -examine_min_dg. Our rules, not from a paper:

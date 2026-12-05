@@ -74,6 +74,23 @@ def main():
     check("match: bright_source matches as configured, position-only, not low_confidence",
           {k: int(v) for k, v in bm_.gaiadr4_source_id.items()} == brs and (bm_.dr4_astrometry_origin == "bright_source_astrometry").all()
           and not bm_.low_confidence.any() and bm_.dr4_ra.notna().all(), str(brs))
+    vf = out / "galah_dr4_gaia_dr4_galah_validation.parquet"
+    check("validation: published GALAH validation table, one row per spectrum, from this match table",
+          vf.exists() and pq.read_metadata(vf).num_rows == len(m) and side(vf)["git"]["commit"] == ms["git"]["commit"])
+    st = m.match_status.value_counts().to_dict()
+    check("match: match_status on every row, consistent with match_method",
+          m.match_status.isin(["matched", "matched_with_caveat", "unmatched"]).all()
+          and ((m.match_status == "unmatched") == m.gaiadr4_source_id.isna()).all(), str(st))
+    um = m[m.match_status == "unmatched"]
+    notes = {int(d["sobject_id"]) for d in cfg["position_match"].get("star_notes") or []}
+    check("match: every unmatched star has a vetted per-star reason (star_notes)",
+          set(um.sobject_id) <= notes and um.star_note.notna().all() and (um.match_note != "").all(),
+          "; ".join(f"{r.sobject_id}={r.match_note}" for r in um.itertuples()))
+    check("match: caveat rows have a caveat code, matched rows none",
+          m.loc[m.match_status == "matched_with_caveat", "match_note"].str.contains(
+              "low_confidence|dr4_shared|close_pair|fainter_no_alternative|bright_source_position_only|manual|per_star_note").all()
+          and not m.loc[m.match_status == "matched", "match_note"].str.contains(
+              "low_confidence|dr4_shared|close_pair|fainter_no_alternative|bright_source_position_only|manual|per_star_note").any())
     nid = m.match_method != "dr3_neighbourhood"
     check("match: Dr3Neighbourhood columns null unless id-matched",
           m.loc[nid, ["best_is_probable_match", "match_angular_distance_mas", "match_magnitude_difference"]].isna().all().all())

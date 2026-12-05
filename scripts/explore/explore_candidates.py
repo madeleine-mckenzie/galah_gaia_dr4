@@ -26,7 +26,7 @@ def main():
     pd.set_option("display.width", 250); pd.set_option("display.max_columns", 40)
 
     # ---------- duplicate-loser stars: whose parallax agrees with DR3? ----------
-    dl = v[v.correction == "g_from_duplicate_loser"].copy()
+    dl = v[v.category == "g_from_duplicate_loser"].copy()
     cor = read_parquet_pd(path(cfg["output_dir"]) / "galah_dr4_gaia_dr4_match_corrections.parquet")
     dl = dl.merge(cor[["sobject_id", "duplicate_loser_source_id"]], on="sobject_id", how="left")
     L, _ = M.fetch(root, "AllSourceAstrometry", dl.duplicate_loser_source_id.dropna().astype(np.int64).unique(),
@@ -69,7 +69,7 @@ def main():
     near.to_csv(gdir / f"candidates_{a.tag}_neighbours.csv", index=False)
     cols = ["source_id", "is_match", "sep_dr3", "g", "dG", "bp_rp", "parallax", "ruwe", "loser", "in_gaia_source",
             "astrometric_duplicate_source_id"]
-    for r in c[c.correction != "g_from_duplicate_loser"].sort_values("category").itertuples():
+    for r in c[c.category != "g_from_duplicate_loser"].sort_values("category").itertuples():
         s = d3.loc[int(r.gaiadr3_source_id)]
         print(f"\n== {r.sobject_id} {r.tmass_id} [{r.category}; {r.suspect_reasons}] GALAH G {r.galah_phot_g_mean_mag:.2f} "
               f"logg {r.galah_logg:.2f} | DR3 {int(r.gaiadr3_source_id)} plx {s.parallax:.2f} ruwe {s.ruwe:.1f} | "

@@ -93,6 +93,63 @@ def read_near(root, pts, half_deg):
     return near
 
 
+# match_note codes (semicolon-separated, sorted as listed). CAVEAT codes make match_status 'matched_with_caveat'.
+NOTE_CODES = {
+    # caveats: the counterpart is our best identification but has a documented uncertainty
+    "low_confidence": "G or Dr3Neighbourhood distance disagrees (low_confidence; thresholds in the sidecar rules)",
+    "dr4_shared": "the DR4 source is the counterpart of more than one GALAH spectrum",
+    "close_pair": "a second DR4 source within ~0.4\" (dr4_close_companion_source_id), brighter in DR4, unresolved in DR3 and in "
+                  "the GALAH fibre: the spectrum is the light of both; counterpart = the component at the DR3 position",
+    "fainter_no_alternative": "DR4 G fainter than GALAH (DR3) G by > 0.3 mag and no DR4 source near the DR3 position has GALAH's G",
+    "bright_source_position_only": "counterpart is in bright_source_astrometry (position only; no parallax, pm or photometry)",
+    "manual": "identified by hand (manual_reason)",
+    "per_star_note": "vetted by hand, see star_note (config position_match.star_notes)",
+    # information: how the match was made, no doubt about the identification
+    "dr4_duplicate_pair": "counterpart is the preferred entry of a DR4 duplicate pair; photometry is on the duplicate entry "
+                          "(dr4_duplicate_loser_source_id)",
+    "photometry_on_duplicate_entry": "counterpart kept; its DR4 duplication loser carries the GALAH-like G (correction g_from_duplicate_loser)",
+    "not_in_gaia_source": "counterpart is only in all_source / bright_source (dr4_in_gaia_source false)",
+    "position_match": "no usable DR3 id or no Dr3Neighbourhood candidate: matched by position",
+    "galah_position_wrong": "GALAH ra/dec judged wrong (field-wide, or by the 2MASS designation); DR3 id used",
+    "galah_dr3_id_wrong": "GALAH DR3 id judged wrong (far from the GALAH and 2MASS positions); position used",
+}
+CAVEATS = ["low_confidence", "dr4_shared", "close_pair", "fainter_no_alternative", "bright_source_position_only", "manual",
+           "per_star_note"]
+
+
+def match_status(out, cfg, category):
+    """match_status (matched / matched_with_caveat / unmatched) and match_note codes per row (index sobject_id).
+    Unmatched rows carry unmatched_reason, or their per-star note code when configured. category: the corrections-table
+    category of each row (NA if not examined)."""
+    b = lambda c: out[c].fillna(False).astype(bool).to_numpy() if c in out else np.zeros(len(out), bool)  # noqa: E731
+    mm = out.match_method.astype(str).to_numpy(); corr = category.astype(object).to_numpy()
+    flags = {"low_confidence": b("low_confidence"), "dr4_shared": b("dr4_shared"),
+             "close_pair": corr == "unchanged_bright_neighbour", "fainter_no_alternative": corr == "unchanged_no_alternative",
+             "bright_source_position_only": mm == "bright_source", "manual": mm == "manual",
+             "per_star_note": np.zeros(len(out), bool),
+             "dr4_duplicate_pair": mm == "dr4_duplicate_pair", "photometry_on_duplicate_entry": corr == "g_from_duplicate_loser",
+             "not_in_gaia_source": (out.dr4_in_gaia_source == False).fillna(False).to_numpy(bool),  # noqa: E712
+             "position_match": mm == "position",
+             "galah_position_wrong": b("position_bad") & (mm != "none"), "galah_dr3_id_wrong": b("id_bad") & (mm != "none")}
+    notes = {int(d["sobject_id"]): d for d in cfg["position_match"].get("star_notes") or []}
+    out["star_note"] = pd.Series(pd.NA, index=out.index, dtype=object)
+    for sid, d in notes.items():
+        out.loc[sid, "star_note"] = f"{d['code']}: {d['note']}"
+    has_note = out.index.isin(list(notes))
+    flags["per_star_note"] = has_note & (mm != "none")
+    assert set(flags) == set(NOTE_CODES)
+    matched = mm != "none"
+    note = [";".join(k for k in NOTE_CODES if flags[k][i]) for i in range(len(out))]
+    um_code = {sid: d["code"] for sid, d in notes.items()}
+    for i, sid in enumerate(out.index):
+        if not matched[i]:
+            note[i] = um_code.get(int(sid)) or str(out.unmatched_reason.iloc[i] or "unmatched")
+    cav = np.column_stack([flags[k] for k in CAVEATS]).any(axis=1)
+    status = np.where(~matched, "unmatched", np.where(cav, "matched_with_caveat", "matched"))
+    assert (pd.Series(note)[~matched] != "").all(), "an unmatched star has no reason"
+    return status, note
+
+
 def main():
     cfg = load_config(); cc = cfg["corrections"]; root = M.root(cfg["dr4_root"])
     bit = cfg["position_match"]["duplicate_loser_bit"]; dr4_epoch = cfg["position_match"]["dr4_epoch"]
@@ -231,6 +288,13 @@ def main():
     cnt = out.loc[mt, "gaiadr4_source_id"].value_counts()
     out["dr4_n_galah"] = out.gaiadr4_source_id.map(cnt).fillna(0).astype(int)
     out["dr4_shared"] = out.dr4_n_galah > 1
+    # close pair (unchanged_bright_neighbour): the other component, brighter in DR4, within ~0.2-0.4"
+    bn = cor[cor.correction == "unchanged_bright_neighbour"]
+    out["dr4_close_companion_source_id"] = pd.array([pd.NA] * len(out), dtype="Int64")
+    out.loc[bn.sobject_id, "dr4_close_companion_source_id"] = bn.bright_source_id.values
+    status, note = match_status(out, cfg, cor.set_index("sobject_id").correction.reindex(out.index))
+    out["match_status"] = status
+    out["match_note"] = note
     out = out.reset_index()
     assert len(out) == n0 and out.sobject_id.is_unique and out.gaiadr4_source_id.dtype == "Int64"
     assert out.dr4_duplicate_loser_source_id.dtype == "Int64"
@@ -268,6 +332,9 @@ def main():
                               "by > examine_min_dg), with the category, the old and new counterpart and the evidence.")
 
     mc = combined_meta["counts"]
+    mc["match_status"] = out.match_status.value_counts().to_dict()
+    mc["match_note_codes"] = {k: int(out.match_note.str.split(";").apply(lambda x: k in x).sum()) for k in NOTE_CODES}
+    mc["unmatched_notes"] = out.loc[out.match_status == "unmatched", "match_note"].value_counts().to_dict()
     mc.update({"matched_dr3_neighbourhood": int((out.match_method == "dr3_neighbourhood").sum()),
                "matched_dr4_duplicate_pair": int((out.match_method == "dr4_duplicate_pair").sum()),
                "same_id_as_dr3": int(out.same_id_as_dr3.fillna(False).sum()), "low_confidence": int(out.low_confidence.sum()),
@@ -276,6 +343,7 @@ def main():
                "corrections": counts})
     meta = {k: v for k, v in combined_meta.items() if k in ("rules", "tables", "dr4_root", "galah_input", "units")}
     meta["rules"]["corrections"] = cc
+    meta["match_note_codes"] = NOTE_CODES; meta["match_status_caveat_codes"] = CAVEATS
     write_match_table(out, odir / "galah_dr4_gaia_dr4_match.parquet", **meta, counts=mc,
                       combined_from=str(src), combined_git=combined_meta["git"])
     print(json.dumps(counts, indent=1))
