@@ -2,7 +2,7 @@
  {
   "table":"ap_xp_supp",
   "rows":915948,
-  "extracted_rows":915947.0,
+  "extracted_rows":915948.0,
   "galah_stars":915948,
   "max_rows_per_star":1,
   "stars_multi":0,
@@ -17,7 +17,7 @@
  {
   "table":"gaia_source",
   "rows":916990,
-  "extracted_rows":916989.0,
+  "extracted_rows":916990.0,
   "galah_stars":916990,
   "max_rows_per_star":1,
   "stars_multi":0,
@@ -32,7 +32,7 @@
  {
   "table":"gaia_source_with_rv",
   "rows":893486,
-  "extracted_rows":893485.0,
+  "extracted_rows":893486.0,
   "galah_stars":893486,
   "max_rows_per_star":1,
   "stars_multi":0,
@@ -47,7 +47,7 @@
  {
   "table":"all_source_photometry",
   "rows":917577,
-  "extracted_rows":917576.0,
+  "extracted_rows":917577.0,
   "galah_stars":917577,
   "max_rows_per_star":1,
   "stars_multi":0,
@@ -62,7 +62,7 @@
  {
   "table":"ap_xp",
   "rows":916276,
-  "extracted_rows":916275.0,
+  "extracted_rows":916276.0,
   "galah_stars":916276,
   "max_rows_per_star":1,
   "stars_multi":0,
@@ -77,7 +77,7 @@
  {
   "table":"ap_rvs",
   "rows":896241,
-  "extracted_rows":896240.0,
+  "extracted_rows":896241.0,
   "galah_stars":896241,
   "max_rows_per_star":1,
   "stars_multi":0,
@@ -92,7 +92,7 @@
  {
   "table":"all_source_astrometry",
   "rows":917577,
-  "extracted_rows":917576.0,
+  "extracted_rows":917577.0,
   "galah_stars":917577,
   "max_rows_per_star":1,
   "stars_multi":0,
@@ -107,7 +107,7 @@
  {
   "table":"all_source_rvs",
   "rows":914333,
-  "extracted_rows":914332.0,
+  "extracted_rows":914333.0,
   "galah_stars":914333,
   "max_rows_per_star":1,
   "stars_multi":0,
@@ -152,7 +152,7 @@
  {
   "table":"spurious_signal",
   "rows":916296,
-  "extracted_rows":916295.0,
+  "extracted_rows":916296.0,
   "galah_stars":916296,
   "max_rows_per_star":1,
   "stars_multi":0,
@@ -166,9 +166,9 @@
  },
  {
   "table":"ap_emission",
-  "rows":615279,
-  "extracted_rows":615279.0,
-  "galah_stars":615279,
+  "rows":615281,
+  "extracted_rows":615281.0,
+  "galah_stars":615281,
   "max_rows_per_star":1,
   "stars_multi":0,
   "secondary_rows":0.0,
@@ -197,7 +197,7 @@
  {
   "table":"ap_chem",
   "rows":896241,
-  "extracted_rows":896240.0,
+  "extracted_rows":896241.0,
   "galah_stars":896241,
   "max_rows_per_star":1,
   "stars_multi":0,
@@ -211,9 +211,9 @@
  },
  {
   "table":"nss_two_body_orbit",
-  "rows":114456,
-  "extracted_rows":114456.0,
-  "galah_stars":103204,
+  "rows":114457,
+  "extracted_rows":114457.0,
+  "galah_stars":103205,
   "max_rows_per_star":3,
   "stars_multi":10795,
   "secondary_rows":0.0,
@@ -227,7 +227,7 @@
  {
   "table":"ap_class_ir",
   "rows":842543,
-  "extracted_rows":842542.0,
+  "extracted_rows":842543.0,
   "galah_stars":842543,
   "max_rows_per_star":1,
   "stars_multi":0,
@@ -257,7 +257,7 @@
  {
   "table":"ap_class",
   "rows":916287,
-  "extracted_rows":916286.0,
+  "extracted_rows":916287.0,
   "galah_stars":916287,
   "max_rows_per_star":1,
   "stars_multi":0,
@@ -272,7 +272,7 @@
  {
   "table":"xp_summary",
   "rows":916295,
-  "extracted_rows":916294.0,
+  "extracted_rows":916295.0,
   "galah_stars":916295,
   "max_rows_per_star":1,
   "stars_multi":0,
@@ -317,7 +317,7 @@
  {
   "table":"all_source_flags",
   "rows":917577,
-  "extracted_rows":917576.0,
+  "extracted_rows":917577.0,
   "galah_stars":917577,
   "max_rows_per_star":1,
   "stars_multi":0,
@@ -361,9 +361,9 @@
  },
  {
   "table":"nss_acceleration_astro",
-  "rows":57620,
-  "extracted_rows":57620.0,
-  "galah_stars":57620,
+  "rows":57619,
+  "extracted_rows":57619.0,
+  "galah_stars":57619,
   "max_rows_per_star":1,
   "stars_multi":0,
   "secondary_rows":0.0,
@@ -376,9 +376,9 @@
  },
  {
   "table":"nss_masses",
-  "rows":99135,
-  "extracted_rows":99135.0,
-  "galah_stars":97736,
+  "rows":99136,
+  "extracted_rows":99136.0,
+  "galah_stars":97737,
   "max_rows_per_star":2,
   "stars_multi":1399,
   "secondary_rows":0.0,
@@ -391,9 +391,9 @@
  },
  {
   "table":"ap_hot",
-  "rows":38953,
-  "extracted_rows":38952.0,
-  "galah_stars":38953,
+  "rows":38951,
+  "extracted_rows":38951.0,
+  "galah_stars":38951,
   "max_rows_per_star":1,
   "stars_multi":0,
   "secondary_rows":0.0,
@@ -402,7 +402,7 @@
   "list_columns":0,
   "dropped":null,
   "kind":"one-to-one",
-  "frac_galah":0.0425
+  "frac_galah":0.0424
  },
  {
   "table":"rvs_two_body_orbit",
@@ -570,21 +570,6 @@
   "frac_galah":0.0005
  },
  {
-  "table":"vari_yso",
-  "rows":2869,
-  "extracted_rows":2869.0,
-  "galah_stars":2869,
-  "max_rows_per_star":1,
-  "stars_multi":0,
-  "secondary_rows":0.0,
-  "size_mb":0.18,
-  "n_columns":12,
-  "list_columns":0,
-  "dropped":null,
-  "kind":"one-to-one",
-  "frac_galah":0.0031
- },
- {
   "table":"vari_cepheid",
   "rows":123,
   "extracted_rows":123.0,
@@ -598,6 +583,21 @@
   "dropped":null,
   "kind":"one-to-one",
   "frac_galah":0.0001
+ },
+ {
+  "table":"vari_yso",
+  "rows":2869,
+  "extracted_rows":2869.0,
+  "galah_stars":2869,
+  "max_rows_per_star":1,
+  "stars_multi":0,
+  "secondary_rows":0.0,
+  "size_mb":0.18,
+  "n_columns":12,
+  "list_columns":0,
+  "dropped":null,
+  "kind":"one-to-one",
+  "frac_galah":0.0031
  },
  {
   "table":"crowded_field_source",
@@ -630,15 +630,15 @@
   "frac_galah":0.0001
  },
  {
-  "table":"gaia_source_environment",
-  "rows":5,
-  "extracted_rows":5.0,
-  "galah_stars":5,
+  "table":"bright_source_astrometry",
+  "rows":2,
+  "extracted_rows":2.0,
+  "galah_stars":2,
   "max_rows_per_star":1,
   "stars_multi":0,
   "secondary_rows":0.0,
-  "size_mb":0.04,
-  "n_columns":33,
+  "size_mb":0.06,
+  "n_columns":62,
   "list_columns":0,
   "dropped":null,
   "kind":"one-to-one",
@@ -660,19 +660,19 @@
   "frac_galah":0.0
  },
  {
-  "table":"vari_planetary_transit",
-  "rows":57,
-  "extracted_rows":57.0,
-  "galah_stars":57,
+  "table":"gaia_source_environment",
+  "rows":5,
+  "extracted_rows":5.0,
+  "galah_stars":5,
   "max_rows_per_star":1,
   "stars_multi":0,
   "secondary_rows":0.0,
-  "size_mb":0.02,
-  "n_columns":7,
+  "size_mb":0.04,
+  "n_columns":33,
   "list_columns":0,
-  "dropped":true,
-  "kind":"dropped",
-  "frac_galah":0.0001
+  "dropped":null,
+  "kind":"one-to-one",
+  "frac_galah":0.0
  },
  {
   "table":"vari_pms_oscillator",
@@ -690,7 +690,22 @@
   "frac_galah":0.0
  },
  {
-  "table":"bright_source_astrometry",
+  "table":"vari_planetary_transit",
+  "rows":57,
+  "extracted_rows":57.0,
+  "galah_stars":57,
+  "max_rows_per_star":1,
+  "stars_multi":0,
+  "secondary_rows":0.0,
+  "size_mb":0.02,
+  "n_columns":7,
+  "list_columns":0,
+  "dropped":true,
+  "kind":"dropped",
+  "frac_galah":0.0001
+ },
+ {
+  "table":"vari_microlensing",
   "rows":0,
   "extracted_rows":null,
   "galah_stars":0,
@@ -698,7 +713,7 @@
   "stars_multi":0,
   "secondary_rows":null,
   "size_mb":0.0,
-  "n_columns":62,
+  "n_columns":70,
   "list_columns":0,
   "dropped":null,
   "kind":"no GALAH rows",
@@ -714,21 +729,6 @@
   "secondary_rows":null,
   "size_mb":0.0,
   "n_columns":27,
-  "list_columns":0,
-  "dropped":null,
-  "kind":"no GALAH rows",
-  "frac_galah":0.0
- },
- {
-  "table":"vari_microlensing",
-  "rows":0,
-  "extracted_rows":null,
-  "galah_stars":0,
-  "max_rows_per_star":0,
-  "stars_multi":0,
-  "secondary_rows":null,
-  "size_mb":0.0,
-  "n_columns":70,
   "list_columns":0,
   "dropped":null,
   "kind":"no GALAH rows",

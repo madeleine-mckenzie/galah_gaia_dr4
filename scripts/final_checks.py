@@ -105,7 +105,8 @@ def main():
     star_id = m.loc[matched].set_index("sobject_id").gaiadr4_source_id.astype(np.int64)
 
     files = sorted(tdir.glob("*.parquet"))
-    n_exp = 46 - len(cfg["tables"].get("dropped", {}))  # 46 tables with GALAH rows, minus the dropped ones
+    # 46 tables with GALAH rows, plus bright_source_astrometry when bright_source matches exist (2026-12-05), minus the dropped ones
+    n_exp = 46 + bool(cfg["position_match"].get("bright_source")) - len(cfg["tables"].get("dropped", {}))
     check(f"tables: {n_exp} files, none of the dropped ones", len(files) == n_exp
           and not {f.stem for f in files} & set(cfg["tables"].get("dropped", {})), str(len(files)))
     commits = set()
@@ -182,12 +183,12 @@ def main():
                           atol=1e-5, equal_nan=True), f"{len(fa)} rows, {int(hasdup.sum())} with a duplicate entry")
     a = set(read_parquet_pd(tdir / "all_source_astrometry.parquet", columns=["sobject_id"]).sobject_id)
     special = set()
-    for t in ["gaia_source_environment", "crowded_field_source"]:
+    for t in ["gaia_source_environment", "crowded_field_source", "bright_source_astrometry"]:
         if (tdir / f"{t}.parquet").exists():
             special |= set(read_parquet_pd(tdir / f"{t}.parquet", columns=["sobject_id"]).sobject_id)
     allm = set(m.loc[matched, "sobject_id"])
     special |= set(cfg["tables"].get("dropped_only_in_cf_or_sea", [])) - a
-    check("every matched star is in all_source or a SEA/crowded-field table",
+    check("every matched star is in all_source or a SEA/crowded-field/bright-source table",
           (a | special) >= allm and not (a & special), f"all_source {len(a):,}, SEA/CF only {len(special):,}")
 
     v = read_parquet_pd(tdir / "vari_classifier_result.parquet", columns=["sobject_id", "is_primary"])

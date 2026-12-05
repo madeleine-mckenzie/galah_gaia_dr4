@@ -1,16 +1,17 @@
 {
  "counts": {
   "galah_rows": 917588,
-  "matched": 917583,
-  "matched_dr3_neighbourhood": 916977,
-  "matched_position": 403,
+  "matched": 917585,
+  "matched_dr3_neighbourhood": 916979,
+  "matched_position": 401,
   "matched_manual": 1,
-  "unmatched": 5,
+  "matched_bright_source": 2,
+  "unmatched": 3,
   "unmatched_by_reason": {
-   "no_dr3_id;no_source_within_radius": 4,
+   "no_dr3_id;no_source_within_radius": 2,
    "dr3_id_inconsistent;no_source_within_radius": 1
   },
-  "same_id_as_dr3": 884052,
+  "same_id_as_dr3": 884054,
   "n_candidates_hist": {
    "0": 400,
    "1": 830790,
@@ -33,13 +34,38 @@
   },
   "best_not_probable_match": 4445,
   "best_differs_from_nearest": 0,
-  "low_confidence": 1564,
-  "dr4_not_in_gaia_source": 593,
-  "dr4_shared_stars": 2,
-  "dr4_shared_sources": 1,
+  "low_confidence": 1562,
+  "dr4_not_in_gaia_source": 595,
+  "dr4_shared_stars": 0,
+  "dr4_shared_sources": 0,
   "position_with_duplicate_loser": 389,
   "position_chosen_is_duplicate_loser": 0,
   "position_low_confidence": 0,
+  "match_status": {
+   "matched": 915784,
+   "matched_with_caveat": 1801,
+   "unmatched": 3
+  },
+  "match_note_codes": {
+   "low_confidence": 1562,
+   "dr4_shared": 0,
+   "close_pair": 301,
+   "fainter_no_alternative": 444,
+   "bright_source_position_only": 2,
+   "manual": 1,
+   "per_star_note": 5,
+   "dr4_duplicate_pair": 202,
+   "photometry_on_duplicate_entry": 384,
+   "not_in_gaia_source": 595,
+   "position_match": 401,
+   "galah_position_wrong": 7409,
+   "galah_dr3_id_wrong": 6
+  },
+  "unmatched_notes": {
+   "not_in_gaia_dr4": 1,
+   "solar_spectrum_no_position": 1,
+   "no_source_at_position": 1
+  },
   "matched_dr4_duplicate_pair": 202,
   "corrections": {
    "examined": 1331,
@@ -47,23 +73,23 @@
    "g_from_duplicate_loser": 384,
    "unchanged_bright_neighbour": 301,
    "dr4_duplicate_pair_rematch": 202,
-   "low_confidence_before": 2108,
-   "low_confidence_after": 1564,
-   "dr4_shared_stars_after": 2,
+   "low_confidence_before": 2106,
+   "low_confidence_after": 1562,
+   "dr4_shared_stars_after": 0,
    "rematch_new_counterpart_shared": 0
   }
  },
  "angular_distance_ratio": 1.000000000056978,
  "distance_pct_mas": [
-  0.14407673478126526,
-  0.9709139823913582,
-  37.97138809204099,
-  102.31789337158288
+  0.14407815039157867,
+  0.9709077358245871,
+  37.97132942199699,
+  102.31787498474226
  ],
  "abs_dg_pct": [
   0.01680469512939453,
   0.02397918701171875,
-  0.05997587203979493,
-  0.34112366867065713
+  0.059975852966308585,
+  0.3411235885620154
  ]
 }
