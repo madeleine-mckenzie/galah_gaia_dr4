@@ -1,0 +1,66 @@
+# Validation of the GALAH DR4 x Gaia DR4 match against GALAH's own measurements (RV, SNR, stellar parameters).
+# Inputs uploaded by the user 2026-12-05 (GALAH DR4 release files, version 240705). Read only.
+allstar: data/raw/galah/galah_dr4_allstar_240705.fits
+allspec: data/raw/galah/galah_dr4_allspec_240705.fits
+interim_dir: data/interim/galah
+
+# Per-spectrum RVs used for the per-star statistics (allspec): data-driven on 2026-12-05 (scripts/explore/explore_allspec*.py):
+# 1% of spectra have SNR(ccd3) < 4 and 0.1% have e_rv > 4700 km/s (broken fits). Our choice.
+rv_spec_min_snr_ccd3: 10
+rv_spec_max_e_rv_kms: 5.0
+# GALAH RV variable between exposures: chi2 p-value below this AND max-min range above rv_var_min_range_kms
+rv_var_max_pvalue: 1.0e-4
+rv_var_min_range_kms: 2.0
+# GALAH vs Gaia DR4 RV: error floor added in quadrature (zero points, template mismatch), and the thresholds for
+# "disagrees": |dRV| > rv_bad_kms and |dRV| / combined error > rv_bad_sigma
+rv_floor_kms: 0.5
+rv_bad_kms: 10.0
+rv_bad_sigma: 5.0
+# DR3 parallax (GALAH allstar) vs DR4 counterpart parallax: disagrees if |d| / combined error > plx_bad_sigma and
+# |d| > plx_bad_mas
+plx_bad_sigma: 5.0
+plx_bad_mas: 0.5
+# GALAH magnitude limit (user, 2026-12-05: GALAH targets ~V < 14; fainter stars creep in). V estimated from Gaia
+# G and BP-RP with Riello et al. 2021 (A&A 649, A3), Table C.2: G - V = -0.02704 + 0.01424 c - 0.2156 c^2 + 0.01426 c^3
+# (c = BP-RP, valid -0.5 < c < 5). A DR4 counterpart is "too faint" if its G is fainter than g_too_faint AND
+# fainter than the GALAH G by more than g_too_faint_dg.
+v_limit: 14.0
+g_too_faint: 16.0
+g_too_faint_dg: 1.0
+# GALAH logg vs absolute G from the DR4 parallax (no extinction; only parallax_over_error > min_plx_snr): a giant
+# (logg < giant_logg) with M_G > giant_max_mg, or a dwarf (logg > dwarf_logg) with M_G < dwarf_min_mg. Rough, our choice.
+min_plx_snr: 10.0
+giant_logg: 3.2
+giant_max_mg: 4.5
+dwarf_logg: 4.2
+dwarf_min_mg: 1.5
+
+# GALAH DR4 flag_sp bitmask (bit -> meaning): GALAH DR4 flags page https://www.galah-survey.org/dr4/flags/ and
+# Buder et al. (GALAH DR4 release paper); copied by the user 2026-12-05.
+flag_sp_bits:
+  0: Emission lines
+  1: Data from at least one CCD is missing
+  2: Single-line spectroscopic binary
+  3: Double-line spectroscopic binary
+  4: Chi squared for the model spectrum is larger than 3 sigma
+  5: Warning on v sin i value
+  6: Warning on vmic value
+  7: Triple star warning
+  8: Warning on Teff value
+  9: Warning on log g value
+  10: Warning on [Fe/H] value
+  11: Low S/N
+  12: Fit did not converge
+  13: Extrapolated model; stellar parameters outside the MARCS grid
+  14: No analysis results
+# GALAH RV not trusted for judging a match when any of these bits is set (emission, v sin i / vmic warnings, low S/N,
+# no convergence, outside the grid, no results). Data check 2026-12-05 (logs/explore_allspec2.py): spectra with bits
+# 0, 5, 6, 13 disagree with the Gaia DR3 RV by > 10 km/s 20-43% of the time, vs ~5% otherwise.
+rv_unreliable_bits: [0, 5, 6, 11, 12, 13, 14]
+# GALAH's own binarity evidence: explains an RV disagreement (like DR4 binary products), does not make the RV unreliable
+galah_binary_bits: [2, 3, 7]
+# "possibly no stellar light": GALAH has no analysis results (bit 14) AND SNR is >= 10x below field mates of the same G
+# (log10 SNR + 0.2 G relative to the field median, scripts/check_low_snr.py). Low SNR alone never changes a status:
+# clouds / seeing / fibre-positioning losses vary across a plate (user, 2026-12-05).
+no_light_bit: 14
+no_light_max_snr_resid: -1.0
