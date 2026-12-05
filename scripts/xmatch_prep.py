@@ -6,7 +6,11 @@ Flags (see docs/galah_input_checks.md):
   id_pos_sep_arcmin  distance from (ra, dec) to the centre of the id's level-12 HEALPix cell
   id_far          id_pos_sep_arcmin > input_checks.id_position_far_arcmin
   position_bad    row is in a field (>= min_field_rows rows) where >= bad_position_field_fraction
-                  of rows are id_far (ids kept, positions not used)
+                  of rows are id_far (ids kept, positions not used), or position_bad_tmass
+  name_vs_pos_arcsec / name_vs_id_arcmin   the position in the 2MASS designation (J2000) vs GALAH ra/dec and vs
+                  the id's HEALPix cell centre: a third witness when id and position disagree
+  position_bad_tmass  id_far, the 2MASS name is near the id (<= id_position_far_arcmin) and far from the GALAH
+                  position (> tmass_position_wrong_arcsec): the position is wrong, not the id
   id_bad          id_far and not position_bad (id not used)
   use_id          has_dr3_id and not id_bad
   use_position    not position_bad
@@ -17,7 +21,7 @@ import astropy.units as u
 from astropy.coordinates import SkyCoord
 from astropy.table import Table
 from astropy_healpix import HEALPix
-from galah_dr4x.common import load_config, path, write_sidecar
+from galah_dr4x.common import load_config, path, tmass_name_pos, write_sidecar
 
 
 def main():
@@ -50,7 +54,16 @@ def main():
     fu, inv, cnt = np.unique(field, return_inverse=True, return_counts=True)
     far_frac = np.bincount(inv, weights=far.astype(float)) / cnt
     field_bad = (far_frac >= chk["bad_position_field_fraction"]) & (cnt >= chk["min_field_rows"])
-    position_bad = field_bad[inv]
+    # 2MASS designation as arbiter for single far rows (2026-12-05: two G~6-7 stars in field 140807 whose GALAH
+    # position is 65-78 deg from their 2MASS name while the name sits on the DR3 id)
+    nra, ndec = tmass_name_pos(tmass)
+    has_name = np.isfinite(nra)
+    nn = np.where(has_name, nra, 0.0), np.where(has_name, ndec, 0.0)
+    name_vs_pos = np.where(has_name, SkyCoord(nn[0] * u.deg, nn[1] * u.deg).separation(SkyCoord(ra * u.deg, dec * u.deg)).arcsec, np.nan)
+    name_vs_id = np.where(has_name & has_id, SkyCoord(nn[0] * u.deg, nn[1] * u.deg).separation(SkyCoord(lon, lat)).arcmin, np.nan)
+    position_bad_tmass = far & ~field_bad[inv] & (name_vs_id <= chk["id_position_far_arcmin"]) \
+        & (name_vs_pos > chk["tmass_position_wrong_arcsec"])
+    position_bad = field_bad[inv] | position_bad_tmass
     id_bad = far & ~position_bad
     use_id = has_id & ~id_bad
     use_position = ~position_bad
@@ -62,7 +75,8 @@ def main():
         "gaiadr3_source_id": pa.array(np.where(has_id, dr3, 0), pa.int64(), mask=~has_id),
         "ra": ra, "dec": dec, "phot_g_mean_mag": g, "bp_rp": bprp,
         "has_dr3_id": has_id, "id_pos_sep_arcmin": sep, "id_far": far,
-        "position_bad": position_bad, "id_bad": id_bad, "use_id": use_id, "use_position": use_position,
+        "name_ra": nra, "name_dec": ndec, "name_vs_pos_arcsec": name_vs_pos, "name_vs_id_arcmin": name_vs_id,
+        "position_bad_tmass": position_bad_tmass, "position_bad": position_bad, "id_bad": id_bad, "use_id": use_id, "use_position": use_position,
     })
     od = path(cfg["interim_dir"]); od.mkdir(parents=True, exist_ok=True)
     f = od / "galah_input.parquet"
@@ -70,7 +84,7 @@ def main():
     counts = {
         "rows": n, "has_dr3_id": int(has_id.sum()), "id_far": int(far.sum()),
         "position_bad": int(position_bad.sum()), "position_bad_fields": int(field_bad.sum()),
-        "id_bad": int(id_bad.sum()), "use_id": int(use_id.sum()),
+        "position_bad_tmass": int(position_bad_tmass.sum()), "id_bad": int(id_bad.sum()), "use_id": int(use_id.sum()),
         "need_position_match": int((~use_id & use_position).sum()),
         "unusable_no_id_no_position": int((~use_id & ~use_position).sum()),
     }

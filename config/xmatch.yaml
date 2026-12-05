@@ -15,6 +15,9 @@ input_checks:
   bad_position_field_fraction: 0.8
   # ...but only fields with at least this many rows can be judged (a 1-row field says nothing)
   min_field_rows: 10
+  # a single far row whose 2MASS designation position sits on the DR3 id (within id_position_far_arcmin) but is
+  # more than this from the GALAH ra/dec has a wrong position, not a wrong id (position_bad_tmass)
+  tmass_position_wrong_arcsec: 60.0
 
 # Choosing the best DR4 counterpart among dr3_neighbourhood candidates, in this order:
 #   1. probable_match (ESA flag) true first

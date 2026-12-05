@@ -192,3 +192,25 @@ def write_match_table(out, parquet_file, **meta):
     ff = parquet_file.with_suffix(".fits")
     tab.write(ff, overwrite=True)
     write_sidecar(ff, **meta, note="FITS copy of the .parquet; masked/-1 for null ids; null booleans -> False")
+
+
+_TMASS_NAME = None
+
+
+def tmass_name_pos(names):
+    """(ra, dec) in degrees encoded in 2MASS designations hhmmssss+ddmmsss (J2000, truncated to 0.01 s / 0.1";
+    the data show it: the name positions agree with the GALAH ra/dec to median 0.13", see
+    scripts/check_tmass_positions.py). NaN for anything that is not a designation (e.g. 'Checked_No_2MASS')."""
+    import re
+    import numpy as np
+    global _TMASS_NAME
+    if _TMASS_NAME is None:
+        _TMASS_NAME = re.compile(r"^(\d\d)(\d\d)(\d\d)(\d\d)([+-])(\d\d)(\d\d)(\d\d)(\d)$")
+    out = np.full((len(names), 2), np.nan)
+    for i, t in enumerate(names):
+        m = _TMASS_NAME.match(str(t).strip())
+        if m:
+            h, mi, s, cs, sg, d, dm, ds, dds = m.groups()
+            dec = int(d) + int(dm) / 60 + (int(ds) + int(dds) / 10) / 3600
+            out[i] = 15 * (int(h) + int(mi) / 60 + (int(s) + int(cs) / 100) / 3600), (-dec if sg == "-" else dec)
+    return out[:, 0], out[:, 1]
