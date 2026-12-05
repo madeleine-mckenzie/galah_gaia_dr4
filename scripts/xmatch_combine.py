@@ -3,8 +3,8 @@
 Inputs:  <interim_dir>/galah_input.parquet (xmatch_prep.py), <interim_dir>/regions/part_*.parquet
 Outputs: <interim_dir>/candidates.parquet  every (GALAH star, DR4 candidate) pair, ranked
          <interim_dir>/position_candidates.parquet  sources near the position-matched stars
-         <output_dir>/galah_dr4_gaia_dr4_match.parquet and .fits  one row per GALAH star
-         each with a JSON sidecar (rules, per-method counts)
+         <interim_dir>/match_combined.parquet  one row per GALAH star, with a JSON sidecar (rules, per-method
+         counts); scripts/xmatch_corrections.py turns it into the published galah_dr4_gaia_dr4_match.parquet/.fits
 
 Rules (config/xmatch.yaml):
   id match        stars with use_id: candidates are Dr3Neighbourhood rows with dr3_source_id equal to
@@ -31,7 +31,6 @@ import argparse, collections
 import numpy as np, pandas as pd, pyarrow as pa, pyarrow.compute as pc, pyarrow.dataset as ds, pyarrow.parquet as pq
 import astropy.units as u
 from astropy.coordinates import SkyCoord
-from astropy.table import Table
 from astropy_healpix import HEALPix
 from galah_dr4x import dr4_mirror as M
 from galah_dr4x.common import load_config, path, read_parquet_pd, write_sidecar
@@ -371,8 +370,8 @@ def main():
         "position_chosen_is_duplicate_loser": int(out.get("pos_chosen_is_duplicate_loser", pd.Series(dtype=bool)).fillna(False).astype(bool).sum()),
         "position_low_confidence": int((posm & out.low_confidence).sum()),
     }
-    f = odir / "galah_dr4_gaia_dr4_match.parquet"
-    out.to_parquet(f, index=False)
+    # the published table is written by xmatch_corrections.py (step 3d) from this one
+    f = idir / "match_combined.parquet"
     meta = dict(rules={"best_candidate_order": cfg["best_candidate_order"], "low_confidence": cfg["low_confidence"], "position_match": cfg["position_match"],
                        "input_checks": cfg["input_checks"]},
                 tables=["Cross_match/Dr3Neighbourhood", "GaiaSource", "All-source/AllSourceAstrometry",
@@ -380,23 +379,8 @@ def main():
                 dr4_root=cfg["dr4_root"], galah_input=cfg["galah_input"], counts=counts,
                 units={"match_angular_distance_mas": "Dr3Neighbourhood.angular_distance (mas, check report)",
                        "match_sep_arcsec": "GALAH ra/dec (~2MASS, epoch ~2000) vs DR4 position moved to position_match.galah_epoch"})
+    out.to_parquet(f, index=False)
     write_sidecar(f, **meta)
-    # FITS copy: nullable ints -> int64 with -1 for null (FITS TNULL), booleans -> bool with False
-    ft = out.copy()
-    for col in ft.columns:
-        if str(ft[col].dtype) == "Int64":
-            ft[col] = ft[col].fillna(-1).astype(np.int64)
-        elif str(ft[col].dtype) == "boolean":
-            ft[col] = ft[col].fillna(False).astype(bool)
-        elif ft[col].dtype == object:
-            ft[col] = ft[col].fillna("").astype(str)
-    tab = Table.from_pandas(ft)
-    for col in [c for c in tab.colnames if c.endswith("source_id")]:
-        if tab[col].dtype.kind == "i":
-            tab[col] = np.ma.masked_equal(tab[col], -1)
-    ff = odir / "galah_dr4_gaia_dr4_match.fits"
-    tab.write(ff, overwrite=True)
-    write_sidecar(ff, **meta, note="FITS copy of the .parquet; masked/-1 for null ids; null booleans -> False")
     for k, v in counts.items():
         print(f"{k:28s} {v}")
 

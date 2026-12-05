@@ -55,6 +55,25 @@ position_match:
       radius_arcsec: 2.5                   # the source is 2.10" from the 2MASS position
       reason: "G and BP-RP in the GALAH file equal DR3 3125604523445696896 to 1 mmag; DR4 differs by the sample-wide offsets. Probably blended with 3125604592165173888 (2.45 arcsec, 0.8 mag fainter, common pm). docs/unmatched_stars.md"
 
+# Step 3d: corrections of id matches whose DR4 counterpart is much fainter than the GALAH (DR3) G
+# (scripts/xmatch_corrections.py; diagnosis 2026-12-05 in reports/xmatch/README.md, "Faint counterparts").
+# Examined: dr3_neighbourhood matches with G(GALAH) - G(DR4) < -examine_min_dg. Our rules, not from a paper:
+#   g_from_duplicate_loser   the counterpart has its own DR4 duplication loser (quality_flag bit 3, same star
+#                            published twice) whose G agrees with GALAH (|dG| < g_tol): counterpart kept, the
+#                            loser and its G recorded (dr4_duplicate_loser_*), low_confidence re-evaluated with it.
+#   dr4_duplicate_pair_rematch  no such loser, but a duplication loser L with |G_L - G_GALAH| < g_tol lies within
+#                            max_sep_dr3_arcsec of the DR3 position (J2016.0; DR4 moved with DR4 pm) and the current
+#                            counterpart is fainter by > rematch_min_dg: counterpart replaced by L's preferred entry
+#                            (astrometric_duplicate_source_id), L recorded, as for the position fallback.
+#                            rematch_min_dg = 2.5 log10(2): an unresolved equal pair in DR3 is at most this much
+#                            brighter than either DR4 component, so smaller offsets can be a resolved DR3 blend.
+#   unchanged_bright_neighbour / unchanged_no_alternative   listed in the corrections table, match not changed.
+corrections:
+  examine_min_dg: 0.3
+  g_tol: 0.3
+  max_sep_dr3_arcsec: 2.0
+  rematch_min_dg: 0.753
+
 # Columns fetched for every DR4 candidate (for validation)
 gaia_source_columns: [source_id, ra, dec, pmra, pmdec, parallax, phot_g_mean_mag, bp_rp, ruwe,
                       astrometry_origin]

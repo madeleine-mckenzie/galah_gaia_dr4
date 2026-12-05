@@ -164,3 +164,31 @@ def read_gaia_source_pd(path_, columns=None, esa_only=True):
         if columns is not None and "row_origin" not in columns:
             d = d.drop(columns="row_origin")
     return d
+
+
+def write_match_table(out, parquet_file, **meta):
+    """Write the per-star match table as Parquet and a FITS copy, each with a sidecar.
+
+    FITS: nullable ints -> int64 with -1 for null (masked for *source_id columns), null booleans -> False,
+    object columns -> str (empty for null).
+    """
+    import numpy as np
+    from astropy.table import Table
+    parquet_file = pathlib.Path(parquet_file)
+    out.to_parquet(parquet_file, index=False)
+    write_sidecar(parquet_file, **meta)
+    ft = out.copy()
+    for col in ft.columns:
+        if str(ft[col].dtype) == "Int64":
+            ft[col] = ft[col].fillna(-1).astype(np.int64)
+        elif str(ft[col].dtype) == "boolean":
+            ft[col] = ft[col].fillna(False).astype(bool)
+        elif ft[col].dtype == object or str(ft[col].dtype) == "string":
+            ft[col] = ft[col].fillna("").astype(str)
+    tab = Table.from_pandas(ft)
+    for col in [c for c in tab.colnames if c.endswith("source_id")]:
+        if tab[col].dtype.kind == "i":
+            tab[col] = np.ma.masked_equal(tab[col], -1)
+    ff = parquet_file.with_suffix(".fits")
+    tab.write(ff, overwrite=True)
+    write_sidecar(ff, **meta, note="FITS copy of the .parquet; masked/-1 for null ids; null booleans -> False")
