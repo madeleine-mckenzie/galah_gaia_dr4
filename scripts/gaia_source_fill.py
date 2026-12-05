@@ -6,7 +6,7 @@ pairs, reports/xmatch/no_candidate.md) that are only in all_source. For them thi
   - astrometry, RUWE, IPD and other all_source_astrometry columns of the preferred entry (= gaiadr4_source_id);
   - all_source_photometry and all_source_rvs columns of the duplicate entry, which carries them (the preferred
     entry has none), read from the DR4 mirror; the preferred entry's values if it has no duplicate;
-    radial_velocity / radial_velocity_error <- radial_velocity_single / _error;
+    radial_velocity / radial_velocity_error <- radial_velocity_single / _error when radial_velocity_single_is_valid;
   - all_source_flags columns of the preferred entry;
   only columns with the same name in gaia_source are filled; the rest stay null.
 The 5 GALAH spectra without a DR4 counterpart get a row with only sobject_id.
@@ -89,8 +89,12 @@ def main():
         d = d.reindex(phot_id.to_numpy())
         d["sobject_id"] = add.sobject_id.to_numpy()
         if tname == "all_source_rvs":
-            d["radial_velocity"] = d.get("radial_velocity_single")
-            d["radial_velocity_error"] = d.get("radial_velocity_single_error")
+            # only valid single RVs (radial_velocity_single_is_valid); invalid ones reach +-1000 km/s
+            ok = d["radial_velocity_single_is_valid"].astype("boolean").fillna(False).to_numpy(bool)
+            d["radial_velocity"] = d["radial_velocity_single"].where(ok)
+            d["radial_velocity_error"] = d["radial_velocity_single_error"].where(ok)
+            print(f"all_source_rvs: {int((~ok & d.radial_velocity_single.notna().to_numpy()).sum())} invalid "
+                  "radial_velocity_single not copied to radial_velocity")
         fill(d.drop(columns=[c for c in ["solution_id", "designation"] if c in d.columns]).reset_index(drop=True),
              f"{tname} (duplicate entry, mirror)")
         print(f"{tname}: {d.index.notna().sum()} of {len(add)} duplicate/preferred entries found")

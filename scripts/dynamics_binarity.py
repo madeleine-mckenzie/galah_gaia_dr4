@@ -10,7 +10,8 @@ Rules (config `dynamics`):
               row's ra/dec/parallax/pm and errors (correlations null); if the counterpart is not in gaia_source
               (DR4 duplicate pairs), all_source_astrometry. `astrometry_source` says which.
   RV          gaia_source radial_velocity (for duplicate pairs: the duplicate entry's radial_velocity_single,
-              filled by gaia_source_fill.py); else all_source_rvs radial_velocity_single. `rv_source` says which.
+              filled by gaia_source_fill.py); else all_source_rvs radial_velocity_single, only if
+              radial_velocity_single_is_valid. `rv_source` says which.
   NSS orbit   one row per star from nss_two_body_orbit: the adopted_in_gaia_source row, else the first
               solution type in config dynamics.nss_preference. Spectroscopic K1/K2/gamma from the first row (same
               order) that has semi_amplitude_primary.
@@ -125,7 +126,8 @@ def main():
         meta[c] = (meta[c][0], meta[c][1].replace("gaia_source: ", "") + " (source: astrometry_source)")
 
     # --- RV -------------------------------------------------------------------------------------------
-    rcols = ["radial_velocity_single", "radial_velocity_single_error", "radial_velocity_sys",
+    rcols = ["radial_velocity_single", "radial_velocity_single_error", "radial_velocity_single_is_valid",
+             "rv_invalid_reason", "radial_velocity_sys",
              "radial_velocity_sys_error", "rv_assumed_sb2", "fraction_double_lined", "rv_chisq_pvalue",
              "rv_renormalised_gof", "rv_uwe", "rv_amplitude_robust", "rv_std_dev", "rv_time_duration"]
     rv = rd("all_source_rvs", ["sobject_id"] + rcols).set_index("sobject_id")
@@ -135,14 +137,19 @@ def main():
         u, d = rmeta.get(c, (None, ""))
         meta[c] = (u, f"all_source_rvs: {d}")
     res["rv_source"] = np.where(res.radial_velocity.notna(), np.where(dup, "all_source_rvs (duplicate entry)", "gaia_source"), None)
-    use = res.radial_velocity.isna() & res.radial_velocity_single.notna()
+    # only valid single-epoch-combined RVs (all_source_rvs.radial_velocity_single_is_valid): the invalid ones pile up
+    # near +-1000 km/s (2026-12-05: all 19,289 earlier fills were invalid; reports/xmatch/README.md)
+    valid = res.radial_velocity_single_is_valid.astype("boolean").fillna(False).to_numpy(bool)
+    use = res.radial_velocity.isna() & res.radial_velocity_single.notna() & valid
+    n_invalid_not_filled = int((res.radial_velocity.isna() & res.radial_velocity_single.notna() & ~valid).sum())
     res.loc[use, "radial_velocity"] = res.loc[use, "radial_velocity_single"]
     res.loc[use, "radial_velocity_error"] = res.loc[use, "radial_velocity_single_error"]
     res.loc[use, "rv_source"] = "all_source_rvs.radial_velocity_single"
     meta["radial_velocity"] = (meta["radial_velocity"][0], "Radial velocity (source: rv_source). For orbit-fitted "
                                "binaries gaia_source may give the systemic velocity: see radial_velocity_origin")
     meta["radial_velocity_error"] = (meta["radial_velocity_error"][0], "Radial velocity error (source: rv_source)")
-    meta["rv_source"] = (None, "Where radial_velocity comes from: gaia_source or all_source_rvs.radial_velocity_single")
+    meta["rv_source"] = (None, "Where radial_velocity comes from: gaia_source or all_source_rvs.radial_velocity_single "
+                               "(only when radial_velocity_single_is_valid)")
     rvs_stats = rd("vari_rad_vel_statistics", ["sobject_id", "std_dev_over_rms_err_rv"]).set_index("sobject_id")
     res = res.join(rvs_stats, how="left")
     meta["std_dev_over_rms_err_rv"] = (None, "vari_rad_vel_statistics: " +
@@ -270,6 +277,7 @@ def main():
     pq.write_table(t, f, compression="zstd")
     counts = {"rows": len(res), "astrometry_source": {str(k): int(v) for k, v in res.astrometry_source.value_counts(dropna=False).items()},
               "rv_source": {str(k): int(v) for k, v in res.rv_source.value_counts(dropna=False).items()},
+              "rv_single_invalid_not_filled": n_invalid_not_filled,
               "n_binary_evidence": {str(k): int(v) for k, v in res.n_binary_evidence.value_counts().sort_index().items()},
               "evidence": {k: int(v.sum()) for k, v in evm.items()}}
     write_sidecar(f, description=desc, rules=__doc__.split("Rules")[1].split("Usage")[0].strip(),
