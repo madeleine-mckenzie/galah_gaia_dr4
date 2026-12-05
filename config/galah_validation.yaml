@@ -54,7 +54,7 @@ flag_sp_bits:
   13: Extrapolated model; stellar parameters outside the MARCS grid
   14: No analysis results
 # GALAH RV not trusted for judging a match when any of these bits is set (emission, v sin i / vmic warnings, low S/N,
-# no convergence, outside the grid, no results). Data check 2026-12-05 (logs/explore_allspec2.py): spectra with bits
+# no convergence, outside the grid, no results). Data check 2026-12-05 (scripts/explore/explore_allspec2.py): spectra with bits
 # 0, 5, 6, 13 disagree with the Gaia DR3 RV by > 10 km/s 20-43% of the time, vs ~5% otherwise.
 rv_unreliable_bits: [0, 5, 6, 11, 12, 13, 14]
 # GALAH's own binarity evidence: explains an RV disagreement (like DR4 binary products), does not make the RV unreliable
