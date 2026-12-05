@@ -215,7 +215,10 @@ def main():
     out.loc[gl.sobject_id, "correction"] = "g_from_duplicate_loser"
     o = out.loc[changed]
     out.loc[changed, "g_diff_galah_minus_dr4"] = o.phot_g_mean_mag - o.dr4_phot_g_mean_mag
-    out.loc[changed, "g_diff_galah_minus_dr4_any"] = o.phot_g_mean_mag - o.dr4_phot_g_mean_mag.fillna(o.dr4_duplicate_loser_phot_g_mean_mag)
+    # _any: the loser's G when the counterpart has none (rematches) or when the loser carries the star's G
+    g_any = o.dr4_phot_g_mean_mag.fillna(o.dr4_duplicate_loser_phot_g_mean_mag).where(
+        o.correction != "g_from_duplicate_loser", o.dr4_duplicate_loser_phot_g_mean_mag)
+    out.loc[changed, "g_diff_galah_minus_dr4_any"] = o.phot_g_mean_mag - g_any
     # low_confidence for corrected rows: G (with the loser's G) disagrees, or the star is far from the DR3 position
     sep_dr3 = cor.set_index("sobject_id").loser_sep_dr3_arcsec.reindex(changed)
     far = np.where(out.loc[changed, "correction"] == "g_from_duplicate_loser",
