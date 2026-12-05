@@ -255,12 +255,18 @@ def main():
 
     # --- write ----------------------------------------------------------------------------------------
     res = res.reset_index()
-    for c in res.columns:  # tidy dtypes: object -> string, nullable bool stays bool (pyarrow handles NA)
+    for c in res.columns:  # tidy dtypes: object columns holding only booleans/None -> nullable boolean, others -> string
         if res[c].dtype == object and c not in ("binary_evidence",):
-            res[c] = res[c].astype("string")
+            vals = res[c].dropna()
+            if len(vals) and vals.map(lambda x: isinstance(x, (bool, np.bool_))).all():
+                res[c] = res[c].astype("boolean")  # 2026-12-05: rv_assumed_sb2 etc. were published as "True"/"False" strings
+            else:
+                res[c] = res[c].astype("string")
     for c in ["sobject_id", "gaiadr3_source_id", "gaiadr4_source_id"]:
         res[c] = res[c].astype("Int64")
     assert len(res) == n_all and res.sobject_id.is_unique
+    for c in ["rv_assumed_sb2", "radial_velocity_single_is_valid", "has_systemic_rv", "nss_adopted_in_gaia_source", "possible_blend"]:
+        assert str(res[c].dtype) in ("boolean", "bool"), f"{c} is {res[c].dtype}, not boolean"
     assert (res.set_index("sobject_id").gaiadr4_source_id.dropna() ==
             m.set_index("sobject_id").gaiadr4_source_id.dropna()).all()
     t = pa.Table.from_pandas(res, preserve_index=False)

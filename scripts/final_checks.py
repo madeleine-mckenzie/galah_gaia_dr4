@@ -54,6 +54,15 @@ def main():
     check("corrections: match table column 'correction' agrees with the corrections table",
           mi.correction.value_counts().to_dict() == {k: v for k, v in cor.correction.value_counts().to_dict().items()
                                                        if not k.startswith("unchanged")})
+    dfile = out / "galah_dr4_gaia_dr4_dynamics_binarity.parquet"
+    dsch = pq.read_schema(dfile)
+    flags = ["rv_assumed_sb2", "radial_velocity_single_is_valid", "has_systemic_rv", "nss_adopted_in_gaia_source", "possible_blend",
+             "dr4_duplicate_pair"]
+    check("dynamics: flag columns are boolean, not strings", all(dsch.field(c).type == pa.bool_() for c in flags),
+          ", ".join(f"{c}:{dsch.field(c).type}" for c in flags))
+    dv = read_parquet_pd(dfile, ["rv_source", "radial_velocity_single_is_valid"])
+    check("dynamics: RVs filled from radial_velocity_single are all valid",
+          dv.loc[dv.rv_source == "all_source_rvs.radial_velocity_single", "radial_velocity_single_is_valid"].fillna(False).all())
     check("corrections: written from the same commit as the match table", side(cf)["git"]["commit"] == ms["git"]["commit"])
     check("match: every unmatched star has a reason", (m.loc[~matched, "unmatched_reason"].fillna("") != "").all())
     check("match: written from a clean commit", ms["git"]["dirty"] is False, ms["git"]["commit"][:7])
