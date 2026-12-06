@@ -17,7 +17,7 @@ from galah_dr4x.common import REPO, VOT_KEY, path
 
 ORDER = ["galah_dr4_gaia_dr4_match", "galah_dr4_gaia_dr4_match_corrections", "galah_dr4_gaia_dr4_galah_validation",
          "galah_dr4_gaia_dr4_dynamics_binarity", "galah_dr4_gaia_dr4_neighbours", "galah_dr4_gaia_dr4_blends",
-         "galah_dr4_gaia_dr4_table_counts"]
+         "galah_dr4_gaia_dr4_table_counts", "galah_dr4_allstar_gaiadr4"]
 
 
 def votable_desc(schema):

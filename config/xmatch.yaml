@@ -18,6 +18,12 @@ input_checks:
   # a single far row whose 2MASS designation position sits on the DR3 id (within id_position_far_arcmin) but is
   # more than this from the GALAH ra/dec has a wrong position, not a wrong id (position_bad_tmass)
   tmass_position_wrong_arcsec: 60.0
+  # after matching (scripts/xmatch_corrections.py): an id match whose GALAH ra/dec is more than
+  # matched_offset_arcsec from the counterpart (moved to J2000.0) while the 2MASS designation position is within
+  # tmass_agree_arcsec of it also has a wrong GALAH position (position_bad, position_bad_tmass). 2026-12-05: 5 stars,
+  # 10-30" off (docs/galah_position_issue.md). Our thresholds: 2MASS designations are good to ~0.3" (99% < 1.8").
+  matched_offset_arcsec: 10.0
+  tmass_agree_arcsec: 2.0
 
 # Choosing the best DR4 counterpart among dr3_neighbourhood candidates, in this order:
 #   1. probable_match (ESA flag) true first
@@ -102,6 +108,13 @@ corrections:
   g_tol: 0.3
   max_sep_dr3_arcsec: 2.0
   rematch_min_dg: 0.753
+  # close pairs (a source with GALAH-like G within max_sep_dr3_arcsec, no duplicate-entry rule applies; 0.2-0.4"
+  # pairs that DR3 did not resolve): the spectrum is linked to the component that dominates the light (the
+  # brighter in DR4 G; its G matches GALAH's DR3 G to a median 0.02 mag) when it is brighter by more than
+  # close_pair_min_dg; otherwise the component at the DR3 position is kept (difference within the noise of
+  # photometry for components this close). Our threshold (user decision 2026-12-05). Evidence:
+  # scripts/explore/check_close_pairs.py, reports/xmatch/corrections.md.
+  close_pair_min_dg: 0.1
 
 # Columns fetched for every DR4 candidate (for validation)
 gaia_source_columns: [source_id, ra, dec, pmra, pmdec, parallax, phot_g_mean_mag, bp_rp, ruwe,

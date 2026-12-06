@@ -18,7 +18,7 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import ListedColormap, LogNorm
 import astropy.units as u
 from astropy.coordinates import SkyCoord
-from galah_dr4x.common import REPO, load_config, path, read_parquet_pd, git_state
+from galah_dr4x.common import match_full_path, REPO, load_config, path, read_parquet_pd, git_state
 
 # palette shared with scripts/xmatch_report.py (dataviz reference palette; checked with the skill validator)
 C1, C2, C3 = "#257de0", "#f47230", "#00b894"
@@ -51,7 +51,7 @@ def main():
     cfg = load_config(); nc = cfg["neighbours"]
     out = path(cfg["output_dir"]); idir = path(cfg["interim_dir"])
     od = REPO / "reports/multiplicity"; figdir = od / "figs"; figdir.mkdir(parents=True, exist_ok=True)
-    m = read_parquet_pd(out / "galah_dr4_gaia_dr4_match.parquet",
+    m = read_parquet_pd(match_full_path(cfg),
                         columns=["sobject_id", "gaiadr4_source_id", "match_method", "use_id", "n_candidates",
                                  "phot_g_mean_mag", "dr4_ra", "dr4_dec", "ra", "dec"])
     nb = read_parquet_pd(out / "galah_dr4_gaia_dr4_neighbours.parquet")

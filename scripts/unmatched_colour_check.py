@@ -16,7 +16,7 @@ import h5py, numpy as np, pandas as pd, pyarrow as pa, pyarrow.compute as pc, py
 import astropy.units as un
 from astropy_healpix import HEALPix
 from galah_dr4x import dr3_mirror as D3, dr4_mirror as M
-from galah_dr4x.common import REPO, load_config, path, read_parquet_pd
+from galah_dr4x.common import match_full_path, REPO, load_config, path, read_parquet_pd
 
 
 def sep(ra1, de1, ra2, de2):
@@ -36,7 +36,7 @@ def main():
     a = ap.parse_args()
     cfg = load_config(a.config); pm = cfg["position_match"]
     root = M.root(cfg["dr4_root"])
-    m = read_parquet_pd(path(cfg["output_dir"]) / "galah_dr4_gaia_dr4_match.parquet")
+    m = read_parquet_pd(match_full_path(cfg))
     if a.stars:
         sel = m.sobject_id.isin([int(s) for s in a.stars.split(",")])
     else:

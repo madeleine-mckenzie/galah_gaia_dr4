@@ -14,7 +14,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from galah_dr4x import dr3_mirror as D3, dr4_mirror as M
-from galah_dr4x.common import REPO, load_config, path, git_state
+from galah_dr4x.common import match_full_path, REPO, load_config, path, git_state
 
 DR3_COLS = ["source_id", "ra", "dec", "phot_g_mean_mag", "bp_rp", "parallax", "pmra", "pmdec", "ruwe",
             "astrometric_params_solved", "duplicated_source", "ipd_frac_multi_peak", "non_single_star",
@@ -31,7 +31,7 @@ def main():
     a = ap.parse_args()
     cfg = load_config(a.config)
     root = M.root(cfg["dr4_root"])
-    m = pd.read_parquet(path(cfg["output_dir"]) / "galah_dr4_gaia_dr4_match.parquet")
+    m = pd.read_parquet(match_full_path(cfg))
     assert str(m.gaiadr3_source_id.dtype) == "Int64"  # exact ids (pandas metadata)
     miss = m[m.use_id & (m.n_candidates == 0)].copy()
     ids = miss.gaiadr3_source_id.astype(np.int64).values

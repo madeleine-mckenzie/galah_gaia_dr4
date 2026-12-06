@@ -46,6 +46,18 @@ mapping in tables_extract.py: task = index of region in the sorted union of labe
 - CLAUDE.md "Goals" section is still a TODO for the user.
 
 ## Done (history)
+00. 2026-12-05 follow-ups (branch `followups-dup-best-values`, user brief after PR #1):
+   - Diagnosis (`scripts/explore/check_followups.py`, log in `data/interim/xmatch/galah/followups_check.log`):
+     the 384 duplicate-entry stars' DR4 astrometry vs DR3 and vs the duplicate entry; the duplicate entry carries
+     BP/RP for 383 and a valid single RV for 327.
+   - Close pairs: 273 relinked to the brighter component (`close_pair_brighter`), 28 within 0.1 mag kept
+     (`close_pair_equal`); transit counts show two real stars (`scripts/explore/check_close_pair_transits.py`).
+   - Best values: `g_gaia_dr4` / `bp_rp_gaia_dr4` (match + dynamics; brighter entry of a duplicate pair, 977 stars),
+     `radial_velocity_gaia_dr4` (dynamics); ESA's values as `raw_*`. `tables/` unchanged.
+   - GALAH positions: 5 more stars (10-30") `position_bad`; April-2021 offsets explained as precession to equinox
+     J1984.0 (`docs/galah_position_issue.md`, for the GALAH team).
+   - Columns: `gaiadr4_` / `_gaia_dr4` naming, `match_flags` bitmask, enriched `star_note`; internal diagnostics in
+     `data/interim/xmatch/match_full.parquet`. Publication catalogue added to the chain and checked.
 0. 2026-12-05 fixes (user brief): faint-counterpart plume (DR4 duplicate pairs at the DR3 position), invalid RV
    fill, possible_blend nulls (SEA components), README notes on BP-RP and DR3 RUWE for blends; GALAH allstar/allspec
    validation; 2MASS-designation arbitration (2 G~6-7 stars had wrong GALAH positions); bright_source matches;

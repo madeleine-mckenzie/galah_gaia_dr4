@@ -6,13 +6,13 @@ slurm/fits_copies.sh). Units and descriptions are embedded (VOTable header), so 
 Columns, in order:
   1. every GALAH DR4 allstar column, unchanged and in GALAH's order, except:
        gaiadr4_source_id               inserted after gaiadr3_source_id (null for the 3 unmatched spectra)
-       phot_g_mean_mag, bp_rp, ruwe,   Gaia DR4 values of the counterpart, replacing GALAH's Gaia DR3 values
-                                       (G and BP-RP from the DR4 duplicate entry for the 384 stars whose light it
-                                       carries; photometry_source_id_gaia_dr4, inserted after bp_rp, says which)
-       parallax, parallax_error        (same names; parallax / pm as in the dynamics table, i.e. from the adopted
-                                       binary orbit for the 9,855 DR4 known-issue stars, astrometry_source says which)
-       rv_gaia_dr3, e_rv_gaia_dr3  ->  rv_gaia_dr4, e_rv_gaia_dr4 (dynamics radial_velocity; for those 384 stars without
-                                       one, the duplicate entry's valid radial_velocity_single; rv_source says which)
+       phot_g_mean_mag, bp_rp, ruwe,   Gaia DR4 values replacing GALAH's Gaia DR3 values (same names). G and BP-RP:
+       parallax, parallax_error        the dynamics table's best values g_gaia_dr4 / bp_rp_gaia_dr4 (the brighter
+                                       entry when DR4 published the star twice); photometry_source_gaia_dr4 is
+                                       inserted after bp_rp. Parallax as in the dynamics table (astrometry_source).
+       rv_gaia_dr3, e_rv_gaia_dr3  ->  rv_gaia_dr4, e_rv_gaia_dr4 (dynamics radial_velocity_gaia_dr4; rv_source_gaia_dr4
+                                       says where it came from)
+     ESA's raw gaia_source G / BP-RP / RV (raw_*) are in the dynamics table only.
      GALAH quantities that GALAH computed from Gaia DR3 inputs are NOT recomputed (see GALAH_DR3_DERIVED: their
      descriptions say so).
   2. the Gaia DR4 block of galah_dr4_gaia_dr4_dynamics_binarity: ra_gaia_dr4 / dec_gaia_dr4 (J2017.5, renamed from
@@ -30,17 +30,18 @@ from galah_dr4x.common import VOT_KEY, load_config, path, write_sidecar
 
 NAME = "galah_dr4_allstar_gaiadr4"
 SWAP = {  # allstar column -> (dynamics column, new name, unit, description <= 68 chars: one FITS TCOMM card)
-    "phot_g_mean_mag": ("phot_g_mean_mag", "phot_g_mean_mag", "mag", "Gaia DR4 G magnitude (see photometry_source_id_gaia_dr4)"),
-    "bp_rp": ("bp_rp", "bp_rp", "mag", "Gaia DR4 BP-RP colour (see photometry_source_id_gaia_dr4)"),
+    "phot_g_mean_mag": ("g_gaia_dr4", "phot_g_mean_mag", "mag", "Gaia DR4 G magnitude (see photometry_source_gaia_dr4)"),
+    "bp_rp": ("bp_rp_gaia_dr4", "bp_rp", "mag", "Gaia DR4 BP-RP colour (see photometry_source_gaia_dr4)"),
     "ruwe": ("ruwe", "ruwe", None, "Gaia DR4 renormalised unit weight error"),
     "parallax": ("parallax", "parallax", "mas", "Gaia DR4 parallax (see astrometry_source)"),
     "parallax_error": ("parallax_error", "parallax_error", "mas", "Gaia DR4 parallax error"),
-    "rv_gaia_dr3": ("radial_velocity", "rv_gaia_dr4", "km/s", "Gaia DR4 radial velocity (see rv_source)"),
-    "e_rv_gaia_dr3": ("radial_velocity_error", "e_rv_gaia_dr4", "km/s", "Gaia DR4 radial velocity error"),
+    "rv_gaia_dr3": ("radial_velocity_gaia_dr4", "rv_gaia_dr4", "km/s", "Gaia DR4 radial velocity (see rv_source_gaia_dr4)"),
+    "e_rv_gaia_dr3": ("radial_velocity_error_gaia_dr4", "e_rv_gaia_dr4", "km/s", "Gaia DR4 radial velocity error"),
 }
 # GALAH outputs computed with Gaia DR3 parallax-based distances (Buder et al. 2024): kept as published
 GALAH_DR3_DERIVED = ["logg", "e_logg", "mass", "age", "lbol", "r_med", "r_lo", "r_hi"]
-DYN_SKIP = {"sobject_id", "tmass_id", "gaiadr3_source_id", "gaiadr4_source_id", "match_method",
+DYN_SKIP = {"sobject_id", "tmass_id", "gaiadr3_source_id", "gaiadr4_source_id", "match_method", "photometry_source_gaia_dr4",
+            "raw_phot_g_mean_mag", "raw_bp_rp", "raw_radial_velocity", "raw_radial_velocity_error",
             *[v[0] for v in SWAP.values()]}
 DYN_RENAME = {"ra": "ra_gaia_dr4", "dec": "dec_gaia_dr4", "ra_error": "ra_error_gaia_dr4", "dec_error": "dec_error_gaia_dr4"}
 
@@ -90,39 +91,8 @@ def main():
     dyn = dyn.take(pa.array(order))
     assert (dyn["sobject_id"].to_numpy() == sid).all()
 
-    # photometry of the GALAH star: for corrections g_from_duplicate_loser the counterpart's own G is faint and its
-    # DR4 duplicate entry carries the star's light (galah_dr4_gaia_dr4_match_corrections): take G and BP-RP from there
-    from galah_dr4x import dr4_mirror as M
-    from galah_dr4x.common import read_parquet_pd
-    mt = read_parquet_pd(out / "galah_dr4_gaia_dr4_match.parquet",
-                         ["sobject_id", "gaiadr4_source_id", "correction", "dr4_duplicate_loser_source_id"]).set_index("sobject_id").loc[sid]
-    use_dup = (mt.correction == "g_from_duplicate_loser").fillna(False).to_numpy(bool)
-    dup_ids = mt.dr4_duplicate_loser_source_id[use_dup].astype(np.int64).to_numpy()
-    ph, _ = M.fetch(M.root(cfg["dr4_root"]), "AllSourcePhotometry", dup_ids, ["source_id", "phot_g_mean_mag", "bp_rp"])
-    ph = ph.to_pandas().drop_duplicates("source_id").set_index("source_id").reindex(dup_ids)
-    assert ph.phot_g_mean_mag.notna().all(), "duplicate entry without G"
-    phot = {"phot_g_mean_mag": dyn["phot_g_mean_mag"].to_numpy(zero_copy_only=False).astype(float).copy(),
-            "bp_rp": dyn["bp_rp"].to_numpy(zero_copy_only=False).astype(float).copy()}
-    phot["phot_g_mean_mag"][use_dup] = ph.phot_g_mean_mag.to_numpy(float)
-    phot["bp_rp"][use_dup] = ph.bp_rp.to_numpy(float)
-    phot_src = mt.gaiadr4_source_id.copy()
-    phot_src[use_dup] = dup_ids
-    print(f"photometry from the DR4 duplicate entry for {int(use_dup.sum())} stars")
-    # RV: ESA's counterpart RV if it has one, else the duplicate entry's radial_velocity_single when is_valid (the rule
-    # gaia_source_fill.py uses for duplicate pairs)
-    rv, _ = M.fetch(M.root(cfg["dr4_root"]), "AllSourceRvs", dup_ids,
-                    ["source_id", "radial_velocity_single", "radial_velocity_single_error", "radial_velocity_single_is_valid"])
-    rv = rv.to_pandas().drop_duplicates("source_id").set_index("source_id").reindex(dup_ids)
-    rvv = {"rv_gaia_dr3": dyn["radial_velocity"].to_numpy(zero_copy_only=False).astype(float).copy(),
-           "e_rv_gaia_dr3": dyn["radial_velocity_error"].to_numpy(zero_copy_only=False).astype(float).copy()}
-    rv_src = np.array(dyn["rv_source"].to_pylist(), dtype=object)
-    idx = np.flatnonzero(use_dup)
-    take = (rv.radial_velocity_single_is_valid.astype("boolean").fillna(False).to_numpy(bool)
-            & rv.radial_velocity_single.notna().to_numpy() & np.isnan(rvv["rv_gaia_dr3"][idx]))
-    rvv["rv_gaia_dr3"][idx[take]] = rv.radial_velocity_single.to_numpy(float)[take]
-    rvv["e_rv_gaia_dr3"][idx[take]] = rv.radial_velocity_single_error.to_numpy(float)[take]
-    rv_src[idx[take]] = "all_source_rvs (duplicate entry)"
-    print(f"RV from the DR4 duplicate entry (valid radial_velocity_single) for {int(take.sum())} stars")
+    src_ph = dyn["photometry_source_gaia_dr4"].to_pylist()
+    print("photometry_source_gaia_dr4:", pd.Series(src_ph).value_counts(dropna=False).to_dict())
 
     fields, arrays, meta = [], [], {}
     for n in names:
@@ -130,13 +100,13 @@ def main():
             dcol, new, unit, desc = SWAP[n]
             # same type as GALAH's column (float32 'E' is also Gaia's native precision for these)
             gt = pa.float32() if np.dtype(cols[n].type.to_pandas_dtype()) == np.float32 else pa.float64()
-            v = rvv[n] if n in rvv else phot[n] if n in phot else dyn[dcol].to_numpy(zero_copy_only=False).astype(float)
+            v = dyn[dcol].to_numpy(zero_copy_only=False).astype(float)
             arr = pa.array(v.astype(gt.to_pandas_dtype()), gt, mask=np.isnan(v))
             arrays.append(arr); fields.append(new); meta[new] = (unit, desc)
             if n == "bp_rp":
-                arrays.append(pa.array([None if x is pd.NA else int(x) for x in phot_src], pa.int64()))
-                fields.append("photometry_source_id_gaia_dr4")
-                meta["photometry_source_id_gaia_dr4"] = (None, "Gaia DR4 source_id of the photometry (duplicate entry if it has the light)")
+                arrays.append(dyn["photometry_source_gaia_dr4"].combine_chunks())
+                fields.append("photometry_source_gaia_dr4")
+                meta["photometry_source_gaia_dr4"] = dmeta["photometry_source_gaia_dr4"]
         else:
             arrays.append(cols[n]); fields.append(n)
             meta[n] = (galah_unit.get(n), galah_desc.get(n) or "")  # GALAH's own text, unchanged
@@ -148,7 +118,7 @@ def main():
             continue
         new = DYN_RENAME.get(c, c)
         assert new not in fields, f"name clash: {new}"
-        arrays.append(pa.array(list(rv_src), pa.string()) if c == "rv_source" else dyn[c].combine_chunks()); fields.append(new)
+        arrays.append(dyn[c].combine_chunks()); fields.append(new)
         u, d = dmeta.get(c, (None, ""))
         meta[new] = (u, d)
     t = pa.Table.from_arrays(arrays, names=fields)

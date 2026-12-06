@@ -9,16 +9,22 @@ Rules (config `dynamics`):
               adopted_in_gaia_source (DR4 known issue for OrbitalPoorlyConstrained / AstroSpectroSB2), that
               row's ra/dec/parallax/pm and errors (correlations null); if the counterpart is not in gaia_source
               (DR4 duplicate pairs), all_source_astrometry. `astrometry_source` says which.
-  RV          gaia_source radial_velocity (for duplicate pairs: the duplicate entry's radial_velocity_single,
-              filled by gaia_source_fill.py); else all_source_rvs radial_velocity_single, only if
-              radial_velocity_single_is_valid. `rv_source` says which.
+  photometry  g_gaia_dr4 / bp_rp_gaia_dr4 / photometry_source_gaia_dr4 from the match table (one definition: the
+              counterpart's gaia_source values, or for a star DR4 published twice, the brighter of its two entries).
+  RV          radial_velocity_gaia_dr4, in this order: the duplicate entry's valid radial_velocity_single when the
+              duplicate entry carries the photometry (it measured the whole star); ESA gaia_source
+              radial_velocity; the counterpart's own all_source_rvs radial_velocity_single if
+              radial_velocity_single_is_valid; the duplicate entry's valid radial_velocity_single.
+              `rv_source_gaia_dr4` says which.
+  raw_*       ESA's gaia_source value of the counterpart, unchanged (null if the counterpart is not in ESA's gaia_source).
   NSS orbit   one row per star from nss_two_body_orbit: the adopted_in_gaia_source row, else the first
               solution type in config dynamics.nss_preference. Spectroscopic K1/K2/gamma from the first row (same
               order) that has semi_amplitude_primary.
   nss_masses  the row with a two-sided m2 interval, else the first.
   binary_evidence  ';'-joined list of Gaia binary products the star is in (no thresholds on raw values):
               nss_orbit (two-body solution other than Pulsation*), nss_acceleration, nss_nonlinear_rv,
-              nss_multiple_orbits, rvs_orbit, eclipsing_binary, rv_assumed_sb2, resolved_pair, dr4_duplicate_pair,
+              nss_multiple_orbits, rvs_orbit, eclipsing_binary, rv_assumed_sb2, resolved_pair,
+              gaiadr4_duplicate_pair (DR4 published the star twice),
               possible_blend.
 
 Usage: python scripts/dynamics_binarity.py
@@ -88,7 +94,7 @@ def main():
                           "ipd_frac_multi_peak", "ipd_gof_harmonic_amplitude", "phot_g_mean_mag", "bp_rp",
                           "distance_gspphot", "l", "b", "radial_velocity", "radial_velocity_error",
                           "radial_velocity_origin", "rv_nb_transits", "has_systemic_rv", "vbroad", "vbroad_error"]
-    gs = read_gaia_source_pd(T / "gaia_source.parquet", ["sobject_id"] + gcols + ["row_origin", "dr4_duplicate_source_id"],
+    gs = read_gaia_source_pd(T / "gaia_source.parquet", ["sobject_id"] + gcols + ["row_origin"],
                              esa_only=False).set_index("sobject_id")  # includes filled duplicate-pair rows
     gmeta = gaia_fields(T / "gaia_source.parquet")
     res = res.join(gs, how="left")
@@ -96,14 +102,16 @@ def main():
         u, d = gmeta.get(c, (None, "")) if c in gmeta else (None, "")
         meta[c] = (u, f"gaia_source: {d}")
     dup = (res.row_origin == "all_source: DR4 duplicate pair").fillna(False).to_numpy(bool)
+    esa = (res.row_origin == "gaia_source").fillna(False).to_numpy(bool)
     res["astrometry_source"] = np.where(res.row_origin == "gaia_source", "gaia_source",
                                         np.where(dup, "all_source_astrometry", None))
-    res["dr4_duplicate_pair"] = dup
-    meta["dr4_duplicate_pair"] = (None, "Counterpart is a DR4 duplicate pair (preferred entry + quality_flag bit 3 "
-                                  "'loser'), only in all_source, not in ESA's gaia_source: mostly DR3 binaries / close "
-                                  "pairs. Astrometry from the preferred entry, photometry and RV from the duplicate entry")
-    meta["dr4_duplicate_source_id"] = (None, "The duplicate ('loser') entry of the DR4 pair, if dr4_duplicate_pair")
     res = res.drop(columns="row_origin")
+    lid = read_parquet_pd(out_dir / "galah_dr4_gaia_dr4_match.parquet", columns=["sobject_id", "gaiadr4_duplicate_source_id"])
+    res["gaiadr4_duplicate_source_id"] = lid.set_index("sobject_id").gaiadr4_duplicate_source_id.reindex(res.index).astype("Int64")
+    meta["gaiadr4_duplicate_source_id"] = (None, "DR4 published this star twice: the other ('duplicate', quality_flag bit 3) "
+                                           "entry, whose astrometric_duplicate_source_id is gaiadr4_source_id (as in "
+                                           "galah_dr4_gaia_dr4_match). For counterparts not in ESA's gaia_source "
+                                           "(astrometry_source all_source_astrometry) the photometry and RV are on it")
 
     nss = rd("nss_two_body_orbit", None)
     adopted = nss[nss.adopted_in_gaia_source.fillna(False).astype(bool)].set_index("sobject_id")
@@ -136,20 +144,51 @@ def main():
     for c in rcols:
         u, d = rmeta.get(c, (None, ""))
         meta[c] = (u, f"all_source_rvs: {d}")
-    res["rv_source"] = np.where(res.radial_velocity.notna(), np.where(dup, "all_source_rvs (duplicate entry)", "gaia_source"), None)
+    # raw: ESA's gaia_source values of the counterpart (null where ESA has no row: those rows were filled by
+    # gaia_source_fill.py and are not ESA's)
+    for c in ["phot_g_mean_mag", "bp_rp", "radial_velocity", "radial_velocity_error"]:
+        u, d = gmeta.get(c, (None, ""))
+        res[f"raw_{c}"] = res[c].where(esa)
+        meta[f"raw_{c}"] = (u, f"ESA gaia_source value for gaiadr4_source_id, unchanged (null if not in ESA gaia_source): {d}")
+    # best photometry: one definition, from the match table
+    mp = read_parquet_pd(out_dir / "galah_dr4_gaia_dr4_match.parquet",
+                         columns=["sobject_id", "g_gaia_dr4", "bp_rp_gaia_dr4", "photometry_source_gaia_dr4"]).set_index("sobject_id")
+    for c in mp.columns:
+        res[c] = mp[c].reindex(res.index)
+    meta["g_gaia_dr4"] = ("mag", "Best Gaia DR4 G of the star (source: photometry_source_gaia_dr4)")
+    meta["bp_rp_gaia_dr4"] = ("mag", "Best Gaia DR4 BP-RP of the star (source: photometry_source_gaia_dr4)")
+    meta["photometry_source_gaia_dr4"] = (None, "Where g_gaia_dr4 and bp_rp_gaia_dr4 come from: gaia_source (the "
+                                          "counterpart's ESA row); duplicate_entry (DR4 published the star twice and the "
+                                          "duplicate entry, gaiadr4_duplicate_source_id, is the brighter: the same star, and an entry can lose but not gain its flux); all_source "
+                                          "(counterpart not in gaia_source: all_source_photometry)")
+    # best RV
+    dv = read_parquet_pd(path(cfg["interim_dir"]) / "duplicate_entries.parquet").set_index("sobject_id").reindex(res.index)
+    d_ok = dv.duplicate_radial_velocity_single_is_valid.astype("boolean").fillna(False).to_numpy(bool) & \
+        dv.duplicate_radial_velocity_single.notna().to_numpy()
+    d_ph = dv.photometry_from_duplicate_entry.astype("boolean").fillna(False).to_numpy(bool)
+    valid = res.radial_velocity_single_is_valid.astype("boolean").fillna(False).to_numpy(bool) & res.radial_velocity_single.notna().to_numpy()
+    esa_rv = res.raw_radial_velocity.notna().to_numpy()
     # only valid single-epoch-combined RVs (all_source_rvs.radial_velocity_single_is_valid): the invalid ones pile up
     # near +-1000 km/s (2026-12-05: all 19,289 earlier fills were invalid; reports/xmatch/README.md)
-    valid = res.radial_velocity_single_is_valid.astype("boolean").fillna(False).to_numpy(bool)
-    use = res.radial_velocity.isna() & res.radial_velocity_single.notna() & valid
-    n_invalid_not_filled = int((res.radial_velocity.isna() & res.radial_velocity_single.notna() & ~valid).sum())
-    res.loc[use, "radial_velocity"] = res.loc[use, "radial_velocity_single"]
-    res.loc[use, "radial_velocity_error"] = res.loc[use, "radial_velocity_single_error"]
-    res.loc[use, "rv_source"] = "all_source_rvs.radial_velocity_single"
-    meta["radial_velocity"] = (meta["radial_velocity"][0], "Radial velocity (source: rv_source). For orbit-fitted "
-                               "binaries gaia_source may give the systemic velocity: see radial_velocity_origin")
-    meta["radial_velocity_error"] = (meta["radial_velocity_error"][0], "Radial velocity error (source: rv_source)")
-    meta["rv_source"] = (None, "Where radial_velocity comes from: gaia_source or all_source_rvs.radial_velocity_single "
-                               "(only when radial_velocity_single_is_valid)")
+    n_invalid_not_filled = int((~esa_rv & res.radial_velocity_single.notna().to_numpy() & ~valid & ~d_ok).sum())
+    choice = np.select([d_ph & d_ok, esa_rv, valid, d_ok], ["duplicate_entry", "gaia_source", "all_source_rvs", "duplicate_entry"], None)
+    rvb = np.select([choice == "duplicate_entry", choice == "gaia_source", choice == "all_source_rvs"],
+                    [dv.duplicate_radial_velocity_single.to_numpy(float), res.raw_radial_velocity.to_numpy(float),
+                     res.radial_velocity_single.to_numpy(float)], np.nan)
+    rve = np.select([choice == "duplicate_entry", choice == "gaia_source", choice == "all_source_rvs"],
+                    [dv.duplicate_radial_velocity_single_error.to_numpy(float), res.raw_radial_velocity_error.to_numpy(float),
+                     res.radial_velocity_single_error.to_numpy(float)], np.nan)
+    res["radial_velocity_gaia_dr4"] = rvb; res["radial_velocity_error_gaia_dr4"] = rve
+    res["rv_source_gaia_dr4"] = pd.array(choice, dtype="string")
+    u = gmeta.get("radial_velocity", ("km.s**-1", ""))[0]
+    meta["radial_velocity_gaia_dr4"] = (u, "Best Gaia DR4 radial velocity of the star (source: rv_source_gaia_dr4). For "
+                                        "orbit-fitted binaries ESA's value may be the systemic velocity: see radial_velocity_origin")
+    meta["radial_velocity_error_gaia_dr4"] = (u, "Error of radial_velocity_gaia_dr4")
+    meta["rv_source_gaia_dr4"] = (None, "Where radial_velocity_gaia_dr4 comes from: duplicate_entry (valid "
+                                  "radial_velocity_single of the duplicate entry, gaiadr4_duplicate_source_id; preferred when "
+                                  "that entry carries the photometry); gaia_source (ESA radial_velocity of the counterpart); "
+                                  "all_source_rvs (the counterpart's valid radial_velocity_single)")
+    res = res.drop(columns=["phot_g_mean_mag", "bp_rp", "radial_velocity", "radial_velocity_error"])
     rvs_stats = rd("vari_rad_vel_statistics", ["sobject_id", "std_dev_over_rms_err_rv"]).set_index("sobject_id")
     res = res.join(rvs_stats, how="left")
     meta["std_dev_over_rms_err_rv"] = (None, "vari_rad_vel_statistics: " +
@@ -243,7 +282,7 @@ def main():
           "nss_nonlinear_rv": res.in_nss_non_linear_spectro, "nss_multiple_orbits": res.in_nss_multiple_orbits,
           "rvs_orbit": res.in_rvs_two_body_orbit, "eclipsing_binary": res.in_vari_eclipsing_binary,
           "rv_assumed_sb2": res.rv_assumed_sb2.fillna(False).astype(bool),
-          "resolved_pair": res.nss_n_resolved_pairs > 0, "dr4_duplicate_pair": res.dr4_duplicate_pair, "possible_blend": res.possible_blend.fillna(False).astype(bool)}
+          "resolved_pair": res.nss_n_resolved_pairs > 0, "gaiadr4_duplicate_pair": res.gaiadr4_duplicate_source_id.notna().to_numpy(bool), "possible_blend": res.possible_blend.fillna(False).astype(bool)}
     evm = pd.DataFrame({k: np.asarray(v, bool) for k, v in ev.items()}, index=res.index)
     res["n_binary_evidence"] = evm.sum(axis=1).astype("int16")
     names = np.array(list(ev))
@@ -251,7 +290,8 @@ def main():
     meta["n_binary_evidence"] = (None, "Number of entries in binary_evidence")
     meta["binary_evidence"] = (None, "Gaia binary products this star is in: nss_orbit (non-Pulsation two-body "
                                "solution), nss_acceleration, nss_nonlinear_rv, nss_multiple_orbits, rvs_orbit, "
-                               "eclipsing_binary, rv_assumed_sb2, resolved_pair, dr4_duplicate_pair, possible_blend. No thresholds on raw values")
+                               "eclipsing_binary, rv_assumed_sb2, resolved_pair, gaiadr4_duplicate_pair (DR4 published the star twice: "
+                               "gaiadr4_duplicate_source_id), possible_blend. No thresholds on raw values")
 
     # --- write ----------------------------------------------------------------------------------------
     res = res.reset_index()
@@ -282,7 +322,8 @@ def main():
     f = out_dir / "galah_dr4_gaia_dr4_dynamics_binarity.parquet"
     pq.write_table(t, f, compression="zstd")
     counts = {"rows": len(res), "astrometry_source": {str(k): int(v) for k, v in res.astrometry_source.value_counts(dropna=False).items()},
-              "rv_source": {str(k): int(v) for k, v in res.rv_source.value_counts(dropna=False).items()},
+              "rv_source_gaia_dr4": {str(k): int(v) for k, v in res.rv_source_gaia_dr4.value_counts(dropna=False).items()},
+              "photometry_source_gaia_dr4": {str(k): int(v) for k, v in res.photometry_source_gaia_dr4.value_counts(dropna=False).items()},
               "rv_single_invalid_not_filled": n_invalid_not_filled,
               "n_binary_evidence": {str(k): int(v) for k, v in res.n_binary_evidence.value_counts().sort_index().items()},
               "evidence": {k: int(v.sum()) for k, v in evm.items()}}

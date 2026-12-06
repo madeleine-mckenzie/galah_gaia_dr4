@@ -76,8 +76,9 @@ def main():
         w = pq.read_table(ddir / "gaia_source_with_rv.parquet").sort_by("sobject_id")
         g = pq.read_table(out / "gaia_source.parquet")
         if "row_origin" in g.column_names:  # ESA rows only (gaia_source_fill.py adds others)
-            g = g.filter(pc.equal(g["row_origin"], "gaia_source")).drop(
-                ["row_origin", "dr4_duplicate_source_id", "photometry_source_id"])
+            g = g.filter(pc.equal(g["row_origin"], "gaia_source"))
+            g = g.drop([c for c in ["row_origin", "dr4_duplicate_source_id", "gaiadr4_duplicate_source_id",
+                                    "photometry_source_id"] if c in g.column_names])
         g = g.filter(pc.is_valid(g["radial_velocity"])).sort_by("sobject_id")
         assert w.column_names == g.column_names and w.num_rows == g.num_rows, "gaia_source_with_rv: shape differs"
         bad = [c for c in w.column_names if not _same_col(w[c], g[c])]

@@ -11,7 +11,7 @@ Usage (compute node): python scripts/check_low_snr.py
 """
 import argparse
 import numpy as np, pandas as pd
-from galah_dr4x.common import load_config, path, read_parquet_pd, write_sidecar
+from galah_dr4x.common import match_full_path, load_config, path, read_parquet_pd, write_sidecar
 
 
 def main():
@@ -49,7 +49,7 @@ def main():
     print("flag_sp values among low-SNR (top 12):", low.flag_sp.value_counts().head(12).to_dict())
     print("flag_sp values overall (top 8):", sp.flag_sp.value_counts().head(8).to_dict())
     # the matched counterpart (match table is per allstar sobject_id)
-    m = read_parquet_pd(path(cfg["output_dir"]) / "galah_dr4_gaia_dr4_match.parquet",
+    m = read_parquet_pd(match_full_path(cfg),
                         ["sobject_id", "tmass_id", "match_method", "gaiadr4_source_id", "dr4_phot_g_mean_mag", "low_confidence"])
     low = low.merge(m.drop(columns="sobject_id").rename(columns={"tmass_id": "tmass_id_m"}), left_on="tmass_id", right_on="tmass_id_m",
                     how="left").drop(columns="tmass_id_m")

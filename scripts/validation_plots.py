@@ -5,7 +5,7 @@ reports/validation/figs/<tag>_*.png. --g-only-from MATCH: only the G figure, fro
 
   g        G(GALAH allstar, = Gaia DR3) vs G(DR4 counterpart, or its duplicate entry's); dG histogram
   rv       GALAH RV vs Gaia DR4 RV vs Gaia DR3 RV (allstar rv_gaia_dr3), and the residual-vs-residual diagram
-  rvfill   RV(GALAH) - RV(DR4) by rv_source
+  rvfill   RV(GALAH) - RV(DR4) by rv_source_gaia_dr4
   plx      DR3 (GALAH) vs DR4 parallax; |dplx|/sigma vs DR3 RUWE
   hrd      GALAH logg vs M_G from the DR4 parallax
   teff     GALAH Teff vs DR4 BP-RP
@@ -18,7 +18,7 @@ import numpy as np, pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from galah_dr4x.common import REPO, load_config, path, read_parquet_pd
+from galah_dr4x.common import upgrade_columns, match_full_path, REPO, load_config, path, read_parquet_pd
 
 import importlib.util
 _spec = importlib.util.spec_from_file_location("xr", REPO / "scripts/xmatch_report.py")
@@ -35,22 +35,22 @@ def hl(ax, x, y, mask, color, label, s=7):
 
 
 def g_fig(fd, tag, d, d_before=None):
-    """d needs galah_g, dr4_g_any, cat (str: '', 'rematch', 'loser')."""
+    """d needs galah_g, g_gaia_dr4, cat (str: '', 'rematch', 'loser')."""
     n = 3 if d_before is not None else 2
     fig, axs = plt.subplots(1, n, figsize=(4.3 * n, 4.1))
     ext = (4, 19, 4, 22)
     panels = ([(axs[0], d_before, "Before the fixes"), (axs[1], d, "After")] if d_before is not None else [(axs[0], d, tag)])
     for ax, x, title in panels:
-        hb = xr.hexdens(ax, x.galah_g.values, x.dr4_g_any.values, 90, extent=ext)
+        hb = xr.hexdens(ax, x.galah_g.values, x.g_gaia_dr4.values, 90, extent=ext)
         one2one(ax, 4, 19)
-        too = (x.dr4_g_any > 16) & (x.dr4_g_any - x.galah_g > 1)
-        hl(ax, x.galah_g, x.dr4_g_any, too.to_numpy(bool), C2, "DR4 G > 16 and > 1 mag fainter")
+        too = (x.g_gaia_dr4 > 16) & (x.g_gaia_dr4 - x.galah_g > 1)
+        hl(ax, x.galah_g, x.g_gaia_dr4, too.to_numpy(bool), C2, "DR4 G > 16 and > 1 mag fainter")
         ax.set_xlabel("G, GALAH DR4 allstar (Gaia DR3)"); ax.set_ylabel("G, Gaia DR4 counterpart"); ax.set_title(title)
         ax.legend(loc="upper left", fontsize=7.5)
     ax = axs[-1]
     bins = np.linspace(-6, 3, 181)
     for x, col, lab in ([(d_before, C2, "before"), (d, C1, "after")] if d_before is not None else [(d, C1, tag)]):
-        ax.hist((x.galah_g - x.dr4_g_any).dropna().clip(-6, 3), bins=bins, histtype="step", lw=2, color=col, log=True, label=lab)
+        ax.hist((x.galah_g - x.g_gaia_dr4).dropna().clip(-6, 3), bins=bins, histtype="step", lw=2, color=col, log=True, label=lab)
     ax.set_xlabel("G(GALAH) - G(DR4)"); ax.set_ylabel("stars"); ax.legend(); ax.set_title("Magnitude difference")
     fig.colorbar(hb, ax=axs[:n - 1], label="stars", shrink=0.85)
     fig.savefig(fd / f"{tag}_g.png", bbox_inches="tight"); plt.close(fig)
@@ -68,17 +68,20 @@ def main():
     st = pd.read_parquet(gdir / "allstar.parquet", columns=["sobject_id", "phot_g_mean_mag"]).rename(columns={"phot_g_mean_mag": "galah_g"})
 
     def g_from_match(f):
-        m = read_parquet_pd(path(f), ["sobject_id", "g_diff_galah_minus_dr4_any", "phot_g_mean_mag"])
-        m = m.merge(st, on="sobject_id")
-        m["dr4_g_any"] = m.phot_g_mean_mag - pd.to_numeric(m.g_diff_galah_minus_dr4_any).astype(float)
-        return m
+        import pyarrow.parquet as pq
+        if "g_gaia_dr4" in pq.read_schema(path(f)).names:
+            m = read_parquet_pd(path(f), ["sobject_id", "g_gaia_dr4"])
+        else:   # match tables from before 2026-12-05
+            m = read_parquet_pd(path(f), ["sobject_id", "g_diff_galah_minus_dr4_any", "phot_g_mean_mag"])
+            m["g_gaia_dr4"] = m.phot_g_mean_mag - pd.to_numeric(m.g_diff_galah_minus_dr4_any).astype(float)
+        return m[["sobject_id", "g_gaia_dr4"]].merge(st, on="sobject_id")
     gb = g_from_match(a.g_before)
     if a.g_only_from:
         g_fig(fd, a.tag, g_from_match(a.g_only_from), gb)
         print("wrote", fd / f"{a.tag}_g.png"); return
 
-    d = pd.read_parquet(gdir / f"validation_{a.tag}.parquet")
-    mt = read_parquet_pd(path(a.products) / "galah_dr4_gaia_dr4_match.parquet", ["sobject_id", "dr4_bp_rp"]) if a.products else None
+    d = upgrade_columns(pd.read_parquet(gdir / f"validation_{a.tag}.parquet"))
+    mt = read_parquet_pd(match_full_path(load_config()), ["sobject_id", "dr4_bp_rp"]) if a.products else None
     if mt is not None:
         d = d.merge(mt, on="sobject_id", how="left")
     d = d[d.gaiadr4_source_id.notna()].copy()
@@ -92,15 +95,15 @@ def main():
     c = d[d.galah_rv_clean]
     lim = (-250, 250)
     fig, axs = plt.subplots(1, 4, figsize=(17, 4.2))
-    for ax, x, y, xl, yl in [(axs[0], c.galah_rv, c.radial_velocity, "RV GALAH", "RV Gaia DR4"),
+    for ax, x, y, xl, yl in [(axs[0], c.galah_rv, c.radial_velocity_gaia_dr4, "RV GALAH", "RV Gaia DR4"),
                              (axs[1], c.galah_rv, c.galah_rv_gaia_dr3, "RV GALAH", "RV Gaia DR3"),
-                             (axs[2], c.galah_rv_gaia_dr3, c.radial_velocity, "RV Gaia DR3", "RV Gaia DR4")]:
+                             (axs[2], c.galah_rv_gaia_dr3, c.radial_velocity_gaia_dr4, "RV Gaia DR3", "RV Gaia DR4")]:
         hb = xr.hexdens(ax, x.values.astype(float), y.values.astype(float), 100, extent=lim + lim)
         one2one(ax, *lim); ax.set_xlabel(f"{xl} [km/s]"); ax.set_ylabel(f"{yl} [km/s]")
     axs[0].set_title(f"GALAH (clean RV) vs DR4 ({c.drv.notna().sum():,})")
     axs[1].set_title("GALAH vs DR3"); axs[2].set_title("DR3 vs DR4")
     ax = axs[3]
-    r4 = (c.galah_rv - c.radial_velocity).astype(float); r3 = (c.galah_rv - c.galah_rv_gaia_dr3).astype(float)
+    r4 = (c.galah_rv - c.radial_velocity_gaia_dr4).astype(float); r3 = (c.galah_rv - c.galah_rv_gaia_dr3).astype(float)
     sl = lambda v: np.sign(v) * np.log10(1 + np.abs(v))  # noqa: E731  symmetric log, km/s
     xr.hexdens(ax, sl(r3).values, sl(r4).values, 90, extent=(-3, 3, -3, 3))
     hl(ax, sl(r3), sl(r4), c.rv_dr4_odd.to_numpy(bool), C2, "GALAH = DR3, DR4 differs (not variable, no SB2)")
@@ -115,9 +118,9 @@ def main():
     # ---- RV fill ------------------------------------------------------------------------------------------
     fig, ax = plt.subplots(figsize=(6.4, 3.8))
     bins = np.linspace(-300, 300, 121)
-    for src, col, kw in [("gaia_source", C1, dict(alpha=0.9)), ("all_source_rvs.radial_velocity_single", C2, dict(histtype="step", lw=2)),
-                         ("all_source_rvs (duplicate entry)", C3, dict(histtype="step", lw=2))]:
-        x = d.loc[d.rv_source == src, "drv"].dropna().astype(float)
+    for src, col, kw in [("gaia_source", C1, dict(alpha=0.9)), ("all_source_rvs", C2, dict(histtype="step", lw=2)),
+                         ("duplicate_entry", C3, dict(histtype="step", lw=2))]:
+        x = d.loc[d.rv_source_gaia_dr4 == src, "drv"].dropna().astype(float)
         if len(x):
             ax.hist(x.clip(-300, 300), bins=bins, color=col, log=True, label=f"{src} ({len(x):,})", **kw)
     ax.set_xlabel("RV(GALAH) - RV(Gaia DR4) [km/s], clipped at +-300"); ax.set_ylabel("stars"); ax.legend(fontsize=7.5)
@@ -154,7 +157,7 @@ def main():
     fig.savefig(fd / f"{a.tag}_hrd_teff.png", bbox_inches="tight"); plt.close(fig)
 
     # ---- per field --------------------------------------------------------------------------------------------
-    dd = d.assign(field=d.sobject_id // 1000, dg=d.galah_g - d.dr4_g_any)
+    dd = d.assign(field=d.sobject_id // 1000, dg=d.galah_g - d.g_gaia_dr4)
     f = dd.groupby("field").agg(n=("dg", "size"), med=("dg", "median"), out=("dg", lambda x: (x.abs() > 0.3).mean()))
     f = f[f.n >= 20]
     fig, ax = plt.subplots(figsize=(6.4, 4))

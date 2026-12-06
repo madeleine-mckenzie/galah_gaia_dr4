@@ -3,13 +3,13 @@
 For every GALAH star (allstar, joined on sobject_id; allspec per-star statistics joined on tmass_id, see
 galah_catalogues.py) and its DR4 counterpart in a products directory (match + dynamics tables):
   rv     GALAH RV (inverse-variance mean of the good allspec spectra, else allstar rv_comp_1) vs the DR4 RV of the
-         dynamics table (rv_source says where it came from). rv_bad: disagrees beyond rv_bad_kms and rv_bad_sigma.
+         dynamics table (radial_velocity_gaia_dr4; rv_source_gaia_dr4 says where it came from). rv_bad: disagrees beyond rv_bad_kms and rv_bad_sigma.
          rv_galah_variable: the GALAH RVs vary between exposures. dr4_binary: dynamics n_binary_evidence > 0.
   signal galah_snr_resid: log10 SNR + 0.2 G of the allstar spectrum relative to its field's median (descriptive);
          galah_possibly_no_light: GALAH 'no analysis results' AND SNR >= 10x below field mates.
   plx    GALAH allstar parallax (Gaia DR3) vs the DR4 counterpart's parallax. plx_bad.
-  mag    V estimated from GALAH G and BP-RP (Riello et al. 2021); too_faint: DR4 G (or its duplicate entry's, as in
-         the match table's _any columns) fainter than g_too_faint and than GALAH G by g_too_faint_dg.
+  mag    V estimated from GALAH G and BP-RP (Riello et al. 2021); too_faint: the best DR4 G (g_gaia_dr4 of the match
+         table) fainter than g_too_faint and than GALAH G by g_too_faint_dg.
   hrd    GALAH logg vs M_G from the DR4 parallax: hrd_bad (giant/dwarf mismatch).
          galah_rv_clean: none of flag_sp rv_unreliable_bits set; galah_binary: GALAH SB1/SB2/triple bit (explains dRV).
          rv_three_way: GALAH RV, DR4 RV and the DR3 RV of the GALAH star's DR3 id (allstar rv_gaia_dr3) compared.
@@ -25,7 +25,8 @@ Usage (compute node): python scripts/validate_galah.py --products data/output --
 """
 import argparse, json
 import numpy as np, pandas as pd
-from galah_dr4x.common import load_config, path, read_parquet_pd, write_sidecar
+import pyarrow.parquet as pq
+from galah_dr4x.common import load_config, path, read_parquet_pd, upgrade_columns, write_sidecar
 
 
 def v_from_g(g, c):
@@ -46,9 +47,17 @@ def main():
     m = read_parquet_pd(P / "galah_dr4_gaia_dr4_match.parquet")
     if "correction" not in m:
         m["correction"] = pd.Series(pd.NA, index=m.index, dtype="string")
-    dyn = read_parquet_pd(P / "galah_dr4_gaia_dr4_dynamics_binarity.parquet",
-                          ["sobject_id", "radial_velocity", "radial_velocity_error", "rv_source", "parallax", "parallax_error",
-                           "n_binary_evidence", "binary_evidence", "possible_blend", "rv_chisq_pvalue", "rv_renormalised_gof"])
+    dfile = P / "galah_dr4_gaia_dr4_dynamics_binarity.parquet"
+    rvc = ["radial_velocity_gaia_dr4", "radial_velocity_error_gaia_dr4", "rv_source_gaia_dr4"]
+    if rvc[0] not in pq.read_schema(dfile).names:   # products from before the 2026-12-05 renames
+        rvc = ["radial_velocity", "radial_velocity_error", "rv_source"]
+    dyn = upgrade_columns(read_parquet_pd(dfile, ["sobject_id"] + rvc + ["parallax", "parallax_error", "n_binary_evidence",
+                                                                        "binary_evidence", "possible_blend", "rv_chisq_pvalue",
+                                                                        "rv_renormalised_gof"]))
+    if "g_gaia_dr4" not in m:   # old products: the best G was G(GALAH) - g_diff_galah_minus_dr4_any
+        m["g_gaia_dr4"] = m.phot_g_mean_mag - pd.to_numeric(m.g_diff_galah_minus_dr4_any).astype(float)
+    if "phot_g_mean_mag_gaia_dr3" in m:
+        m = m.rename(columns={"phot_g_mean_mag_gaia_dr3": "phot_g_mean_mag", "bp_rp_gaia_dr3": "bp_rp"})
     st = pd.read_parquet(gdir / "allstar.parquet", columns=["sobject_id", "star_key", "tmass_id", "rv_comp_1", "e_rv_comp_1",
                                                            "flag_sp", "snr_px_ccd3", "teff", "logg", "fe_h", "phot_g_mean_mag",
                                                            "bp_rp", "parallax", "parallax_error", "ruwe", "sb2_rv_50", "rv_gaia_dr3",
@@ -56,16 +65,14 @@ def main():
     ps = pd.read_parquet(gdir / "allspec_per_star.parquet")
     st = st.rename(columns={c: f"galah_{c}" for c in st.columns if c not in ("sobject_id", "star_key", "tmass_id")})
     d = m[["sobject_id", "tmass_id", "gaiadr3_source_id", "gaiadr4_source_id", "match_method", "correction", "low_confidence",
-           "dr4_phot_g_mean_mag", "dr4_duplicate_loser_phot_g_mean_mag", "dr4_parallax", "g_diff_galah_minus_dr4_any",
-           "same_id_as_dr3", "best_is_probable_match", "match_angular_distance_mas"]
-          + [c for c in ["match_status", "match_note"] if c in m]].merge(
+           "g_gaia_dr4", "same_id_as_dr3", "best_is_probable_match", "match_angular_distance_mas"]
+          + [c for c in ["photometry_source_gaia_dr4", "match_status", "match_note"] if c in m]].merge(
         st.drop(columns="tmass_id"), on="sobject_id", how="left", validate="one_to_one")
     assert d.star_key.notna().all(), "GALAH star missing from allstar"
     d = d.merge(ps.add_prefix("spec_").rename(columns={"spec_star_key": "star_key"}), on="star_key", how="left", validate="many_to_one")
     d = d.merge(dyn, on="sobject_id", how="left", validate="one_to_one")
     assert len(d) == len(m)
-    for c in ["dr4_phot_g_mean_mag", "dr4_duplicate_loser_phot_g_mean_mag", "dr4_parallax", "radial_velocity", "radial_velocity_error",
-              "parallax", "parallax_error", "g_diff_galah_minus_dr4_any"]:
+    for c in ["g_gaia_dr4", "radial_velocity_gaia_dr4", "radial_velocity_error_gaia_dr4", "parallax", "parallax_error"]:
         d[c] = pd.to_numeric(d[c]).astype(float)
     matched = d.gaiadr4_source_id.notna()
 
@@ -75,8 +82,8 @@ def main():
     d["galah_rv_err"] = np.where(multi, d.spec_e_rv_median / np.sqrt(d.spec_n_rv.clip(lower=1)), d.galah_e_rv_comp_1)
     d["galah_rv_variable"] = ((d.spec_n_rv >= 2) & (d.spec_rv_chi2_pvalue < gv["rv_var_max_pvalue"])
                               & ((d.spec_rv_max - d.spec_rv_min) > gv["rv_var_min_range_kms"]))
-    d["drv"] = d.galah_rv - d.radial_velocity
-    d["drv_sigma"] = d.drv.abs() / np.sqrt(d.galah_rv_err ** 2 + d.radial_velocity_error ** 2 + gv["rv_floor_kms"] ** 2)
+    d["drv"] = d.galah_rv - d.radial_velocity_gaia_dr4
+    d["drv_sigma"] = d.drv.abs() / np.sqrt(d.galah_rv_err ** 2 + d.radial_velocity_error_gaia_dr4 ** 2 + gv["rv_floor_kms"] ** 2)
     has_rv = d.drv.notna()
     d["rv_bad"] = has_rv & (d.drv.abs() > gv["rv_bad_kms"]) & (d.drv_sigma > gv["rv_bad_sigma"])
     d["dr4_binary"] = d.n_binary_evidence.fillna(0) > 0
@@ -91,7 +98,7 @@ def main():
     # third witness: the Gaia DR3 RV of the GALAH star's DR3 id (allstar rv_gaia_dr3)
     tol = gv["rv_bad_kms"]
     g3 = (d.galah_rv - d.galah_rv_gaia_dr3).abs() <= tol
-    d34 = (d.radial_velocity - d.galah_rv_gaia_dr3).abs() <= tol
+    d34 = (d.radial_velocity_gaia_dr4 - d.galah_rv_gaia_dr3).abs() <= tol
     have3 = d.galah_rv_gaia_dr3.notna() & has_rv
     d["rv_three_way"] = np.select([~have3, g3 & d34, g3 & ~d34, ~g3 & d34], ["no_dr3_rv", "all_agree", "dr4_differs",
                                                                            "galah_differs"], "all_differ")
@@ -113,9 +120,9 @@ def main():
 
     # ---- magnitude ------------------------------------------------------------------------------------------
     d["galah_v_est"] = v_from_g(d.galah_phot_g_mean_mag, d.galah_bp_rp)
-    g_any = d.galah_phot_g_mean_mag - d.g_diff_galah_minus_dr4_any
-    d["dr4_g_any"] = g_any
-    d["too_faint"] = (g_any > gv["g_too_faint"]) & (d.g_diff_galah_minus_dr4_any < -gv["g_too_faint_dg"])
+    g_any = d.g_gaia_dr4
+    dg = d.galah_phot_g_mean_mag - g_any
+    d["too_faint"] = (g_any > gv["g_too_faint"]) & (dg < -gv["g_too_faint_dg"])
 
     # ---- logg vs M_G ----------------------------------------------------------------------------------------
     ok = d.parallax / d.parallax_error > gv["min_plx_snr"]
@@ -130,8 +137,8 @@ def main():
     # disagreements alone are DR3 astrometry / binaries (2026-12-05: 99% of plx_bad have DR3 RUWE > 1.4, 97% of
     # rv_dr4_odd have DR4 rv_chisq_pvalue < 0.01)
     # (position / duplicate-pair / manual matches have no Dr3Neighbourhood distance or probable flag: G only)
-    viaid = (d.match_method == "dr3_neighbourhood").to_numpy(bool)
-    warn = ((d.g_diff_galah_minus_dr4_any.abs() > 0.3)
+    viaid = (d.match_method == "dr3_neighbourhood").to_numpy(bool)   # close_pair_brighter: no Dr3Neighbourhood values either
+    warn = ((dg.abs() > 0.3)
             | (viaid & ((pd.to_numeric(d.match_angular_distance_mas) > 100)
                         | (~d.same_id_as_dr3.fillna(False).astype(bool) & ~d.best_is_probable_match.fillna(False).astype(bool)))))
     d["match_warning"] = matched & warn.to_numpy(bool)
@@ -152,7 +159,7 @@ def main():
                           "too_faint": int(g.too_faint.sum()), "hrd_bad": int(g.hrd_bad.sum()), "suspect": int(g.suspect.sum()),
                           "mismatch_candidate": int(g.mismatch_candidate.sum())})
     by_cat = d[matched].groupby("category").apply(summ)
-    by_src = d[matched & has_rv].groupby(d.rv_source.astype(object).fillna("none")).apply(summ)
+    by_src = d[matched & has_rv].groupby(d.rv_source_gaia_dr4.astype(object).fillna("none")).apply(summ)
     tot = summ(d[matched])
     print(by_cat.to_string()); print(by_src.to_string()); print(tot.to_string())
     f = gdir / f"validation_{a.tag}.parquet"

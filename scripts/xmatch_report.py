@@ -11,7 +11,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.colors import ListedColormap, LogNorm
 from galah_dr4x import dr3_mirror as D3
-from galah_dr4x.common import REPO, load_config, path, git_state
+from galah_dr4x.common import match_full_path, REPO, load_config, path, git_state
 
 # reference palette (dataviz skill): categorical slots 1-3 (validated all-pairs), blue sequential ramp
 C1, C2, C3 = "#257de0", "#f47230", "#00b894"
@@ -64,7 +64,7 @@ def main():
     a = ap.parse_args()
     cfg = load_config(a.config)
     od = REPO / a.outdir; figdir = od / "figs"; figdir.mkdir(parents=True, exist_ok=True)
-    mf = path(cfg["output_dir"]) / "galah_dr4_gaia_dr4_match.parquet"
+    mf = match_full_path(cfg)  # every column, internal names (the published table renames/drops some)
     m = pd.read_parquet(mf)  # written from pandas: Int64 ids restored from pandas metadata
     assert str(m.gaiadr4_source_id.dtype) == "Int64" and str(m.gaiadr3_source_id.dtype) == "Int64"
     meta = json.loads(pathlib.Path(str(mf) + ".json").read_text())
