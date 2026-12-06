@@ -1,0 +1,107 @@
+{
+ "counts": {
+  "galah_rows": 588571,
+  "matched": 588569,
+  "matched_dr3_neighbourhood": 588079,
+  "matched_position": 337,
+  "matched_manual": 0,
+  "matched_bright_source": 3,
+  "unmatched": 2,
+  "unmatched_by_reason": {
+   "vetted_not_in_gaia_dr4;position_match_skipped": 1,
+   "no_dr3_id;no_source_within_radius": 1
+  },
+  "same_id_as_dr3": 570336,
+  "n_candidates_hist": {
+   "0": 342,
+   "1": 548372,
+   "2": 37680,
+   "3": 1985,
+   "4": 140,
+   "5": 34,
+   "6": 7,
+   "7": 6,
+   "8": 2,
+   "9": 2,
+   "11": 1
+  },
+  "best_not_probable_match": 2401,
+  "best_differs_from_nearest": 0,
+  "low_confidence": 683,
+  "dr4_not_in_gaia_source": 364,
+  "dr4_shared_stars": 0,
+  "dr4_shared_sources": 0,
+  "position_with_duplicate_loser": 239,
+  "position_chosen_is_duplicate_loser": 0,
+  "position_low_confidence": 0,
+  "match_status": {
+   "matched": 587844,
+   "matched_with_caveat": 725,
+   "unmatched": 2
+  },
+  "match_note_codes": {
+   "low_confidence": 683,
+   "gaiadr4_shared": 0,
+   "close_pair_brighter": 25,
+   "close_pair_equal": 0,
+   "fainter_no_alternative": 52,
+   "bright_source_position_only": 3,
+   "manual": 0,
+   "per_star_note": 0,
+   "gaiadr4_duplicate_pair": 125,
+   "photometry_on_duplicate_entry": 147,
+   "not_in_gaia_source": 364,
+   "position_match": 337,
+   "galah_position_wrong": 0,
+   "galah_dr3_id_wrong": 0
+  },
+  "match_flags_bits": {
+   "0 low_confidence": 683,
+   "1 gaiadr4_shared": 0,
+   "2 close_pair_brighter": 25,
+   "3 close_pair_equal": 0,
+   "4 fainter_no_alternative": 52,
+   "5 bright_source_position_only": 3,
+   "6 manual": 0,
+   "7 per_star_note": 0,
+   "8 gaiadr4_duplicate_pair": 125,
+   "9 photometry_on_duplicate_entry": 147,
+   "10 not_in_gaia_source": 364,
+   "11 position_match": 337,
+   "12 galah_position_wrong": 0,
+   "13 galah_dr3_id_wrong": 0,
+   "15 unmatched": 2
+  },
+  "star_note": 5,
+  "unmatched_notes": {
+   "not_in_gaia_dr4": 1,
+   "solar_spectrum_no_position": 1
+  },
+  "matched_dr4_duplicate_pair": 125,
+  "corrections": {
+   "examined": 349,
+   "g_from_duplicate_loser": 147,
+   "dr4_duplicate_pair_rematch": 125,
+   "unchanged_no_alternative": 52,
+   "close_pair_brighter": 25,
+   "low_confidence_before": 962,
+   "low_confidence_after": 683,
+   "dr4_shared_stars_after": 0,
+   "position_bad_added_after_match": 0,
+   "rematch_new_counterpart_shared": 0
+  }
+ },
+ "angular_distance_ratio": 1.0000000004193765,
+ "distance_pct_mas": [
+  0.13862988352775574,
+  0.7898662805557265,
+  38.07420776367184,
+  97.01389630126997
+ ],
+ "abs_dg_pct": [
+  0.016594886779785156,
+  0.02211284637451172,
+  0.03594324111938474,
+  0.1506647968292245
+ ]
+}

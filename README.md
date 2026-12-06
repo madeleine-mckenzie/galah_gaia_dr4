@@ -126,6 +126,12 @@ corrections [reports/xmatch/corrections.md](reports/xmatch/corrections.md); cros
 [reports/tables/summary.md](reports/tables/summary.md); multiple stars [reports/multiplicity/README.md](reports/multiplicity/README.md);
 run log [docs/STATUS.md](docs/STATUS.md).
 
+## GALAH DR3 × Gaia DR4
+
+The same pipeline also runs on GALAH DR3 (588,571 spectra; branch `galah-dr3-xmatch`, `XMATCH_CONFIG=config/xmatch_dr3.yaml`).
+Products are `galah_dr3_gaia_dr4_*` in `data/output_dr3/`, with columns linking every row to GALAH DR4. See
+[docs/galah_dr3.md](docs/galah_dr3.md).
+
 ## Input
 `inputs/galah_dr4_allstar_ID_ONLY.fits` (not in git; `*.fits` is ignored): 917,588 rows, columns
 `sobject_id, tmass_id, gaiadr3_source_id, ra, dec, phot_g_mean_mag, bp_rp`, sha256 `7586a8ae9e97e465…bb35dbf`.

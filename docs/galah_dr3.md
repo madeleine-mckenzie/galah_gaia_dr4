@@ -8,6 +8,26 @@ Run: `bash slurm/production_dr3.sh` (needs a clean commit; builds the input, the
 There is no GALAH validation table and no allstar-style publication catalogue for DR3; the match table, corrections,
 dynamics/binarity, neighbours, blends, table counts and the Gaia DR4 tables (`tables/`) are produced as for DR4.
 
+## Result
+
+| | spectra |
+|---|---:|
+| matched | 587,844 |
+| matched_with_caveat | 725 |
+| unmatched (both vetted: α Cen, solar spectrum) | 2 |
+| low_confidence | 683 |
+
+| match_method | spectra |
+|---|---:|
+| dr3_neighbourhood | 588,079 |
+| position | 337 |
+| dr4_duplicate_pair | 125 |
+| close_pair_brighter | 25 |
+| bright_source | 3 |
+| none | 2 |
+
+`scripts/final_checks.py`: 93/93 checks pass. This includes an exact-id check of the four GALAH DR4 link columns.
+
 ## What differs from the GALAH DR4 run
 
 1. **Input** (`scripts/galah_dr3_input.py` -> `inputs/galah_dr3_allstar_ID_ONLY.fits`, with the source file's sha256
@@ -39,8 +59,21 @@ The match table has four extra columns linking every DR3 row to GALAH DR4:
 - `gaiadr4_source_id_galah_dr4` is the counterpart from the GALAH DR4 crossmatch.
 - `same_counterpart_as_galah_dr4` says whether the two crossmatches agree.
 
-16,048 GALAH DR3 stars are not in GALAH DR4. They come from whole observing nights that DR4 did not reprocess,
-not from poor-quality spectra.
+572,324 of the 588,571 DR3 spectra link to a GALAH DR4 star: all but 2 of them by 2MASS id. The other 16,247 are not in
+GALAH DR4 (16,048 distinct stars). They come from whole observing nights that DR4 did not reprocess, not from
+poor-quality spectra.
+
+The two crossmatches agree on the Gaia DR4 counterpart for 572,273 of the 572,323 rows matched in both. In all 50
+disagreements, GALAH DR3 and GALAH DR4 give the same 2MASS star *different Gaia DR3 ids*, and each crossmatch follows
+its own release's id:
+
+- 43 are id matches in both.
+- 7 have no DR3 id in GALAH DR3. They are position-matched here and are `low_confidence`, because there is no G to
+  check against.
+
+Both choices are usually plausible (two Gaia stars inside one 2MASS source). Where it matters, prefer the GALAH DR4
+assignment (`gaiadr4_source_id_galah_dr4`): GALAH DR4 updated these ids, and its G agrees with Gaia DR4 within
+0.3 mag for 48 of the 50.
 
 A `sobject_id` match between the two releases finds only 526,208 of the 588,571 DR3 rows. DR4 re-reduced the
 observations and allstar keeps one spectrum per star. Use `galah_dr4_sobject_id` rather than `sobject_id` to join the
