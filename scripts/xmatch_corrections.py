@@ -538,14 +538,15 @@ def main():
         lnk = lnk.merge(by_t, on="tmass_id", how="left", validate="many_to_one")
         lnk = lnk.merge(by_g.rename(columns={"g4": "g", "s4": "s4_g"}), on="g", how="left", validate="many_to_one")
         assert len(lnk) == len(pub)
+        # never .to_numpy() a nullable Int64 column: with nulls it returns float64 (rounds Gaia ids); align the index instead
         s4 = lnk.s4_t.astype("Int64").fillna(lnk.s4_g.astype("Int64"))
-        pub["galah_dr4_sobject_id"] = s4.to_numpy()
+        pub["galah_dr4_sobject_id"] = s4.set_axis(pub.index)
         pub["in_galah_dr4"] = pub.galah_dr4_sobject_id.notna()
         m4 = read_parquet_pd(path(lk["match"]), ["sobject_id", "gaiadr4_source_id"]).rename(
             columns={"sobject_id": "galah_dr4_sobject_id", "gaiadr4_source_id": "gaiadr4_source_id_galah_dr4"})
         m4["galah_dr4_sobject_id"] = m4.galah_dr4_sobject_id.astype("Int64")
         pub["gaiadr4_source_id_galah_dr4"] = pub[["galah_dr4_sobject_id"]].merge(
-            m4, on="galah_dr4_sobject_id", how="left", validate="many_to_one").gaiadr4_source_id_galah_dr4.astype("Int64").to_numpy()
+            m4, on="galah_dr4_sobject_id", how="left", validate="many_to_one").gaiadr4_source_id_galah_dr4.astype("Int64").set_axis(pub.index)
         for c4 in ["galah_dr4_sobject_id", "gaiadr4_source_id_galah_dr4"]:
             pub[c4] = pub[c4].astype("Int64")
         both = pub.gaiadr4_source_id.notna() & pub.gaiadr4_source_id_galah_dr4.notna()
