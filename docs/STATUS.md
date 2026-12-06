@@ -20,8 +20,7 @@ including after resuming from a summary.
   validation table redone in 54902981 after the bytes fix in `tables_to_fits.py`; publication FITS check 5/5 PASS).
 - Publication catalogue `galah_dr4_allstar_gaiadr4` (917,588 x 284) now built by `validate.sbatch`.
 - 42 DR4 tables in `tables/`; 31,522 `possible_blend` stars.
-- Backup of the pre-fix products: `data/interim/xmatch/prev_match_b951ac1/`. Test output of this session:
-  `$SCRATCH/galah_gaia_dr4/test_out` (symlinks into output/tables; delete when convenient, user's call).
+- Backup of the pre-fix products: `data/interim/xmatch/prev_match_b951ac1/`. (Session test output deleted by the user, 2026-12-06.)
 
 ## Pipeline (order; all job scripts in slurm/)
 Everything after the region scans: `bash slurm/production.sh` (login node; submits the chain below with afterok
