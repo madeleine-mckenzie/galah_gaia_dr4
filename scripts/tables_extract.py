@@ -13,7 +13,7 @@ Usage: python scripts/tables_extract.py --task $SLURM_ARRAY_TASK_ID [--n-tasks N
 import argparse, json, pathlib, time
 import pyarrow as pa, pyarrow.compute as pc, pyarrow.dataset as ds, pyarrow.parquet as pq
 from galah_dr4x import dr4_mirror as M
-from galah_dr4x.common import REPO, load_config, path, write_sidecar
+from galah_dr4x.common import prod, REPO, load_config, path, write_sidecar
 
 
 def tables(inventory, only=None):
@@ -41,7 +41,7 @@ def main():
     tabs = tables(tc["inventory"], a.tables.split(",") if a.tables else None)
     inv = json.loads((REPO / tc["inventory"]).read_text())["tables"]
 
-    m = pq.read_table(path(cfg["output_dir"]) / "galah_dr4_gaia_dr4_match.parquet", columns=["gaiadr4_source_id"])
+    m = pq.read_table(path(cfg["output_dir"]) / prod("match.parquet"), columns=["gaiadr4_source_id"])
     ids = pc.unique(pc.drop_null(m["gaiadr4_source_id"]))
     assert ids.type == pa.int64()
     print(f"{len(ids)} distinct matched DR4 ids, {len(tabs)} tables", flush=True)

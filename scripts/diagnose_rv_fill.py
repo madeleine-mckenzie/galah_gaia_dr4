@@ -5,12 +5,12 @@ fraction_double_lined, and shows how |RV| is distributed in each group (the "str
 Diagnostic only. Usage (compute node): python scripts/diagnose_rv_fill.py
 """
 import numpy as np, pandas as pd
-from galah_dr4x.common import load_config, path, read_parquet_pd
+from galah_dr4x.common import prod, load_config, path, read_parquet_pd
 
 
 def main():
     cfg = load_config(); out = path(cfg["output_dir"])
-    d = read_parquet_pd(out / "galah_dr4_gaia_dr4_dynamics_binarity.parquet",
+    d = read_parquet_pd(out / prod("dynamics_binarity.parquet"),
                         ["sobject_id", "rv_source_gaia_dr4", "radial_velocity_gaia_dr4", "radial_velocity_error_gaia_dr4", "rv_assumed_sb2",
                          "fraction_double_lined"])
     r = read_parquet_pd(out / "tables/all_source_rvs.parquet",

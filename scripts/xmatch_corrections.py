@@ -29,7 +29,7 @@ import numpy as np, pandas as pd, pyarrow as pa, pyarrow.compute as pc, pyarrow.
 import astropy.units as u
 from astropy_healpix import HEALPix
 from galah_dr4x import dr4_mirror as M, dr3_mirror as D3
-from galah_dr4x.common import (MATCH_DROP, MATCH_FLAG_BITS, MATCH_RENAME, load_config, match_full_path, path,
+from galah_dr4x.common import (prod, MATCH_DROP, MATCH_FLAG_BITS, MATCH_RENAME, load_config, match_full_path, path,
                                read_parquet_pd, write_match_table, write_sidecar)
 
 MAS_PER_DEG = 3.6e6
@@ -476,7 +476,7 @@ def main():
               "low_confidence_before": int(m.low_confidence.sum()), "low_confidence_after": int(out.low_confidence.sum()),
               "dr4_shared_stars_after": int(out.dr4_shared.sum()), "position_bad_added_after_match": int(newbad.sum()),
               "rematch_new_counterpart_shared": int(cor.loc[cor.correction == "dr4_duplicate_pair_rematch", "new_dr4_shared"].sum())}
-    cf = odir / "galah_dr4_gaia_dr4_match_corrections.parquet"
+    cf = odir / prod("match_corrections.parquet")
     cor.to_parquet(cf, index=False)
     write_sidecar(cf, corrections=cc, counts=counts, rules=rule, source=str(src),
                   description="One row per id match examined by scripts/xmatch_corrections.py (DR4 G fainter than GALAH G "
@@ -508,7 +508,7 @@ def main():
             "star_note", "match_method", "correction", "low_confidence"]
     pub = pub[lead + [c for c in pub.columns if c not in lead]]
     meta["renamed_from_internal"] = MATCH_RENAME; meta["dropped_internal_columns"] = MATCH_DROP
-    write_match_table(pub, odir / "galah_dr4_gaia_dr4_match.parquet", **meta, counts=mc,
+    write_match_table(pub, odir / prod("match.parquet"), **meta, counts=mc,
                       combined_from=str(src), combined_git=combined_meta["git"])
     print(json.dumps(counts, indent=1))
 

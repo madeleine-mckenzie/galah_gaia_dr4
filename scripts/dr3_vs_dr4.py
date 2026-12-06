@@ -15,7 +15,7 @@ import numpy as np, pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from galah_dr4x.common import REPO, load_config, path, read_parquet_pd
+from galah_dr4x.common import prod, REPO, load_config, path, read_parquet_pd
 
 import importlib.util
 _spec = importlib.util.spec_from_file_location("xr", REPO / "scripts/xmatch_report.py")
@@ -42,8 +42,8 @@ def main():
     raw = raw.rename(columns={c: f"dr3_{c}" for c in raw.columns if c != "gaiadr3_source_id"})
     st = pd.read_parquet(gi / "allstar.parquet", columns=["sobject_id", "phot_g_mean_mag", "bp_rp", "ruwe", "parallax"])
     st = st.rename(columns={c: f"galah_{c}" for c in st.columns if c != "sobject_id"})
-    mt = read_parquet_pd(P / "galah_dr4_gaia_dr4_match.parquet", ["sobject_id", "gaiadr3_source_id", "id_bad"])
-    dy = read_parquet_pd(P / "galah_dr4_gaia_dr4_dynamics_binarity.parquet",
+    mt = read_parquet_pd(P / prod("match.parquet"), ["sobject_id", "gaiadr3_source_id", "id_bad"])
+    dy = read_parquet_pd(P / prod("dynamics_binarity.parquet"),
                          ["sobject_id", "gaiadr4_source_id", "g_gaia_dr4", "bp_rp_gaia_dr4", "ruwe", "parallax", "parallax_error",
                           "photometry_source_gaia_dr4", "astrometry_source"])
     d = dy[dy.gaiadr4_source_id.notna()].merge(mt, on="sobject_id", validate="one_to_one")

@@ -21,7 +21,7 @@ import numpy as np, pandas as pd, pyarrow as pa, pyarrow.compute as pc, pyarrow.
 import astropy.units as u
 from astropy_healpix import HEALPix
 from galah_dr4x import dr4_mirror as M, dr3_mirror as D3
-from galah_dr4x.common import match_full_path, load_config, path, read_parquet_pd, write_sidecar
+from galah_dr4x.common import prod, match_full_path, load_config, path, read_parquet_pd, write_sidecar
 
 MAS_PER_DEG = 3.6e6
 
@@ -60,7 +60,7 @@ def main():
     cfg = load_config(); root = M.root(cfg["dr4_root"]); bit = cfg["position_match"]["duplicate_loser_bit"]
     out = path(cfg["output_dir"])
     m = read_parquet_pd(match_full_path(cfg))
-    nb = read_parquet_pd(out / "galah_dr4_gaia_dr4_neighbours.parquet", ["sobject_id", "possible_blend", "target_g",
+    nb = read_parquet_pd(out / prod("neighbours.parquet"), ["sobject_id", "possible_blend", "target_g",
                                                                         "nb_brightest_dg", "nb_brightest_sep_arcsec"])
     m = m.merge(nb, on="sobject_id", how="left", validate="one_to_one")
     matched = m.gaiadr4_source_id.notna()

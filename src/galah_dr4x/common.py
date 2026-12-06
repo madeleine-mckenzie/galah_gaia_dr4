@@ -6,7 +6,14 @@ import yaml
 REPO = pathlib.Path(__file__).resolve().parents[2]
 
 
-def load_config(path="config/xmatch.yaml"):
+DEFAULT_CONFIG = "config/xmatch.yaml"
+
+
+def load_config(path=DEFAULT_CONFIG):
+    # XMATCH_CONFIG selects the crossmatch config (e.g. config/xmatch_dr3.yaml for GALAH DR3); other configs
+    # (galah_validation.yaml, ...) are loaded by explicit path and are unaffected
+    if str(path) == DEFAULT_CONFIG and os.environ.get("XMATCH_CONFIG"):
+        path = os.environ["XMATCH_CONFIG"]
     p = pathlib.Path(path)
     if not p.is_absolute():
         p = REPO / p
@@ -15,7 +22,14 @@ def load_config(path="config/xmatch.yaml"):
     # test runs: write products elsewhere without touching data/output (inputs are still read from interim_dir)
     if os.environ.get("XMATCH_OUTPUT_DIR"):
         cfg["output_dir"] = os.environ["XMATCH_OUTPUT_DIR"]
+    cfg.setdefault("product_prefix", "galah_dr4_gaia_dr4")
+    cfg.setdefault("galah_release", "GALAH DR4")
     return cfg
+
+
+def prod(name, cfg=None):
+    """File name of a product: '<product_prefix>_<name>' (e.g. prod('match.parquet') -> galah_dr4_gaia_dr4_match.parquet)."""
+    return f"{(cfg or load_config())['product_prefix']}_{name}"
 
 
 def path(cfg_value):

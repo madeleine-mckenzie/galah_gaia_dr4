@@ -26,7 +26,7 @@ Usage (compute node): python scripts/validate_galah.py --products data/output --
 import argparse, json
 import numpy as np, pandas as pd
 import pyarrow.parquet as pq
-from galah_dr4x.common import load_config, path, read_parquet_pd, upgrade_columns, write_sidecar
+from galah_dr4x.common import prod, load_config, path, read_parquet_pd, upgrade_columns, write_sidecar
 
 
 def v_from_g(g, c):
@@ -44,10 +44,10 @@ def main():
     a = ap.parse_args()
     gv = load_config("config/galah_validation.yaml")
     P = path(a.products); gdir = path(gv["interim_dir"])
-    m = read_parquet_pd(P / "galah_dr4_gaia_dr4_match.parquet")
+    m = read_parquet_pd(P / prod("match.parquet"))
     if "correction" not in m:
         m["correction"] = pd.Series(pd.NA, index=m.index, dtype="string")
-    dfile = P / "galah_dr4_gaia_dr4_dynamics_binarity.parquet"
+    dfile = P / prod("dynamics_binarity.parquet")
     rvc = ["radial_velocity_gaia_dr4", "radial_velocity_error_gaia_dr4", "rv_source_gaia_dr4"]
     if rvc[0] not in pq.read_schema(dfile).names:   # products from before the 2026-12-05 renames
         rvc = ["radial_velocity", "radial_velocity_error", "rv_source"]
@@ -167,7 +167,7 @@ def main():
     write_sidecar(f, products=str(P), thresholds=gv, totals=tot.to_dict(), by_category=by_cat.to_dict(orient="index"),
                   by_rv_source=by_src.to_dict(orient="index"), description=__doc__.split("Usage")[0].strip())
     if a.publish:
-        pf = P / "galah_dr4_gaia_dr4_galah_validation.parquet"
+        pf = P / prod("galah_validation.parquet")
         d.to_parquet(pf, index=False)
         write_sidecar(pf, products=str(P), thresholds=gv, totals=tot.to_dict(), by_category=by_cat.to_dict(orient="index"),
                       galah_catalogues={"allstar": gv.get("allstar"), "allspec": gv.get("allspec")},

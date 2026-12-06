@@ -23,7 +23,7 @@ Usage: python scripts/tables_flags.py
 """
 import argparse, datetime, json, os, pathlib, sys
 import numpy as np, pandas as pd, pyarrow as pa, pyarrow.parquet as pq
-from galah_dr4x.common import fix_votable_meta, read_gaia_source_pd, REPO, git_state, load_config, path, read_parquet_pd, write_sidecar
+from galah_dr4x.common import prod, fix_votable_meta, read_gaia_source_pd, REPO, git_state, load_config, path, read_parquet_pd, write_sidecar
 
 
 def rewrite_with_column(f, name, values, info):
@@ -104,7 +104,7 @@ def nss_adopted_flag(tdir, rule):
 
 
 def counts(cfg, tdir, out):
-    m = read_parquet_pd(path(cfg["output_dir"]) / "galah_dr4_gaia_dr4_match.parquet", columns=["sobject_id"])
+    m = read_parquet_pd(path(cfg["output_dir"]) / prod("match.parquet"), columns=["sobject_id"])
     res = pd.DataFrame({"sobject_id": m.sobject_id.to_numpy()})
     assert res.sobject_id.is_unique
     for f in sorted(tdir.glob("*.parquet")):
@@ -121,9 +121,9 @@ def counts(cfg, tdir, out):
     return len(res), res.shape[1] - 1
 
 
-def write_summary_section(rep, counts_file):
+def write_summary_section(rep, counts_file, cfg):
     """Append (or replace) the flags section of reports/tables/summary.md, which tables_assemble.py rewrites."""
-    f = REPO / "reports/tables/summary.md"
+    f = REPO / cfg.get("reports_dir", "reports") / "tables/summary.md"
     head = "## Row-selection flags (scripts/tables_flags.py)"
     text = f.read_text().split("\n" + head)[0].rstrip("\n")
     v, n = rep
@@ -151,9 +151,9 @@ def main():
     tdir = path(cfg["output_dir"]) / tc["output_subdir"]
     fl = tc["flags"]
     rep = [classifier_flag(tdir, fl["vari_classifier_result"]), nss_adopted_flag(tdir, fl["nss_two_body_orbit"])]
-    out = path(cfg["output_dir"]) / "galah_dr4_gaia_dr4_table_counts.parquet"
+    out = path(cfg["output_dir"]) / prod("table_counts.parquet")
     nrow, ncol = counts(cfg, tdir, out)
-    write_summary_section(rep, out)
+    write_summary_section(rep, out, cfg)
     print(json.dumps(rep, indent=1))
     print(f"wrote {out}: {nrow} stars x {ncol} tables")
 

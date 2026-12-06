@@ -60,10 +60,10 @@ def sky(ax, ra, dec, **kw):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="config/xmatch.yaml")
-    ap.add_argument("--outdir", default="reports/xmatch")
+    ap.add_argument("--outdir", default=None, help="default <reports_dir>/xmatch")
     a = ap.parse_args()
     cfg = load_config(a.config)
-    od = REPO / a.outdir; figdir = od / "figs"; figdir.mkdir(parents=True, exist_ok=True)
+    od = REPO / (a.outdir or f"{cfg.get('reports_dir', 'reports')}/xmatch"); figdir = od / "figs"; figdir.mkdir(parents=True, exist_ok=True)
     mf = match_full_path(cfg)  # every column, internal names (the published table renames/drops some)
     m = pd.read_parquet(mf)  # written from pandas: Int64 ids restored from pandas metadata
     assert str(m.gaiadr4_source_id.dtype) == "Int64" and str(m.gaiadr3_source_id.dtype) == "Int64"
@@ -336,7 +336,7 @@ match's G, or its duplicate's G when the match has none).
 {md(worst, ['sobject_id', 'gaiadr3_source_id', 'gaiadr4_source_id', 'n_candidates', 'match_angular_distance_mas', 'phot_g_mean_mag', 'dr4_phot_g_mean_mag', 'g_diff_galah_minus_dr4', 'dr4_astrometry_origin'], 25)}
 
 ## Files
-- `{cfg['output_dir']}/galah_dr4_gaia_dr4_match.parquet` / `.fits`: one row per GALAH star (+ `.json` sidecars).
+- `{cfg['output_dir']}/{cfg['product_prefix']}_match.parquet` / `.fits`: one row per GALAH star (+ `.json` sidecars).
 - `{cfg['interim_dir']}/candidates.parquet`: every (star, candidate) pair with ranks.
 - `{cfg['interim_dir']}/position_candidates.parquet`: sources near the position-matched stars.
 """

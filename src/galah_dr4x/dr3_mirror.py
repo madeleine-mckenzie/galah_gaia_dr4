@@ -48,3 +48,12 @@ def fetch(ids, columns, root=DEFAULT_ROOT):
             if len(idx):
                 parts.append(pd.DataFrame({c: h[c][idx] for c in cols}).assign(dr3_file=f.name))
     return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=cols + ["dr3_file"])
+
+
+def read_file_rows(args):
+    """(file, sorted int64 ids, columns) -> DataFrame of those ids' rows in one DR3 file (None if none).
+    Module-level so multiprocessing can pickle it (scripts/fetch_dr3_raw.py, scripts/galah_dr3_input.py)."""
+    f, want, cols = args
+    with h5py.File(f) as h:
+        idx = np.nonzero(np.isin(h["source_id"][:], want))[0]
+        return pd.DataFrame({c: h[c][idx] for c in cols}) if len(idx) else None

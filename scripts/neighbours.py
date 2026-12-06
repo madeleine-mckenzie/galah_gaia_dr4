@@ -26,7 +26,7 @@ import astropy.units as u
 from astropy_healpix import HEALPix
 from scipy.spatial import cKDTree
 from galah_dr4x import dr4_mirror as M
-from galah_dr4x.common import load_config, path, write_sidecar
+from galah_dr4x.common import prod, load_config, path, write_sidecar
 
 AST = ["parallax", "parallax_error", "pmra", "pmra_error", "pmdec", "pmdec_error"]
 ASA_COLS = ["source_id", "ra", "dec", "quality_flag", "astrometric_duplicate_source_id", "spurious_class", "in_gaia_source",
@@ -88,7 +88,7 @@ def main():
     if a.regions:
         mine = a.regions.split(",")
 
-    m = pq.read_table(path(cfg["output_dir"]) / "galah_dr4_gaia_dr4_match.parquet", columns=["gaiadr4_source_id"])
+    m = pq.read_table(path(cfg["output_dir"]) / prod("match.parquet"), columns=["gaiadr4_source_id"])
     ids = np.unique(pc.drop_null(m["gaiadr4_source_id"]).to_numpy())
     reg_of = np.array([M.region_of(i, labels) or "" for i in ids])
     hp = HEALPix(nside=2**12, order="nested")

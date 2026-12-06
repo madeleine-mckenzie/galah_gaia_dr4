@@ -9,7 +9,7 @@ Usage: python scripts/final_checks.py
 """
 import json, pathlib, sys
 import numpy as np, pandas as pd, pyarrow as pa, pyarrow.parquet as pq
-from galah_dr4x.common import REPO, load_config, path, read_gaia_source_pd, read_parquet_pd, votable_header_ok
+from galah_dr4x.common import prod, REPO, load_config, path, read_gaia_source_pd, read_parquet_pd, votable_header_ok
 
 results = []
 
@@ -27,17 +27,19 @@ def main():
     cfg = load_config()
     out = path(cfg["output_dir"])
     tdir = out / cfg["tables"]["output_subdir"]
-    mf = out / "galah_dr4_gaia_dr4_match.parquet"
+    mf = out / prod("match.parquet")
     m = read_parquet_pd(mf)
     ms = side(mf)
-    check("match: 917,588 rows, sobject_id unique", len(m) == 917588 and m.sobject_id.is_unique, f"{len(m):,}")
+    n_in = pq.read_metadata(path(cfg["interim_dir"]) / "galah_input.parquet").num_rows   # 917,588 for GALAH DR4
+    check("match: one row per GALAH input row, sobject_id unique", len(m) == n_in and m.sobject_id.is_unique,
+          f"{len(m):,} of {n_in:,}")
     check("match: id columns int64", pq.read_schema(mf).field("gaiadr4_source_id").type == pa.int64()
           and pq.read_schema(mf).field("gaiadr3_source_id").type == pa.int64())
     vc = m.match_method.value_counts().to_dict()
     matched = m.gaiadr4_source_id.notna()
     check("match: methods add up", vc.get("dr3_neighbourhood", 0) + vc.get("position", 0) + vc.get("manual", 0)
           + vc.get("dr4_duplicate_pair", 0) + vc.get("bright_source", 0) + vc.get("close_pair_brighter", 0) == matched.sum() and vc.get("none", 0) == (~matched).sum(), str(vc))
-    cf = out / "galah_dr4_gaia_dr4_match_corrections.parquet"
+    cf = out / prod("match_corrections.parquet")
     cor = read_parquet_pd(cf)
     rem = cor[cor.correction == "dr4_duplicate_pair_rematch"].set_index("sobject_id")
     mi = m.set_index("sobject_id")
@@ -83,7 +85,7 @@ def main():
     check("corrections: match table column 'correction' agrees with the corrections table",
           mi.correction.value_counts().to_dict() == {k: v for k, v in cor.correction.value_counts().to_dict().items()
                                                        if not k.startswith("unchanged")})
-    dfile = out / "galah_dr4_gaia_dr4_dynamics_binarity.parquet"
+    dfile = out / prod("dynamics_binarity.parquet")
     dsch = pq.read_schema(dfile)
     flags = ["rv_assumed_sb2", "radial_velocity_single_is_valid", "has_systemic_rv", "nss_adopted_in_gaia_source", "possible_blend"]
     check("dynamics: flag columns are boolean, not strings", all(dsch.field(c).type == pa.bool_() for c in flags),
@@ -98,7 +100,7 @@ def main():
     x = dv[dv.rv_source_gaia_dr4 == "gaia_source"]
     check("dynamics: gaia_source RVs equal ESA's raw value", np.array_equal(x.radial_velocity_gaia_dr4.to_numpy(float),
                                                                            x.raw_radial_velocity.to_numpy(float)), f"{len(x):,}")
-    dvp = read_parquet_pd(out / "galah_dr4_gaia_dr4_match.parquet", ["sobject_id", "g_gaia_dr4", "bp_rp_gaia_dr4",
+    dvp = read_parquet_pd(out / prod("match.parquet"), ["sobject_id", "g_gaia_dr4", "bp_rp_gaia_dr4",
                                                                       "photometry_source_gaia_dr4"]).set_index("sobject_id").loc[dv.index]
     check("dynamics: best photometry equals the match table's",
           np.array_equal(dv.g_gaia_dr4.to_numpy(float), dvp.g_gaia_dr4.to_numpy(float), equal_nan=True)
@@ -132,8 +134,9 @@ def main():
           {k: int(v) for k, v in bm_.gaiadr4_source_id.items()} == brs and not bm_.gaiadr4_in_gaia_source.fillna(True).any()
           and not bm_.low_confidence.any() and bm_.ra_gaia_dr4.notna().all() and bm_.g_gaia_dr4.isna().all()
           and bm_.star_note.str.contains("bright_source").all(), str(brs))
-    vf = out / "galah_dr4_gaia_dr4_galah_validation.parquet"
-    check("validation: published GALAH validation table, one row per spectrum, from this match table",
+    vf = out / prod("galah_validation.parquet")
+    if cfg["galah_release"] == "GALAH DR4":   # GALAH-based validation exists for DR4 only (allstar/allspec 240705)
+      check("validation: published GALAH validation table, one row per spectrum, from this match table",
           vf.exists() and pq.read_metadata(vf).num_rows == len(m) and side(vf)["git"]["commit"] == ms["git"]["commit"])
     st = m.match_status.value_counts().to_dict()
     check("match: match_status on every row, consistent with match_method",
@@ -151,7 +154,7 @@ def main():
     nid = m.match_method != "dr3_neighbourhood"
     check("match: Dr3Neighbourhood columns null unless id-matched",
           m.loc[nid, ["best_is_probable_match", "match_angular_distance_mas", "match_magnitude_difference"]].isna().all().all())
-    fits = out / "galah_dr4_gaia_dr4_match.fits"
+    fits = out / prod("match.fits")
     if fits.exists():
         from astropy.io import fits as F
         with F.open(fits, memmap=True) as h:
@@ -207,7 +210,7 @@ def main():
     check("tables: VOTable header is valid XML and lists exactly the file's columns (TOPCAT)", not bad_hdr,
           ", ".join(bad_hdr))
 
-    cf = out / "galah_dr4_gaia_dr4_table_counts.parquet"
+    cf = out / prod("table_counts.parquet")
     c = read_parquet_pd(cf).set_index("sobject_id")
     ok = len(c) == len(m) and set(c.columns) == {f"n_{t}" for t in per_table_rows}
     for t, vc_ in per_table_rows.items():
@@ -257,7 +260,7 @@ def main():
     check("nss_two_body_orbit: one adopted row exactly for stars with astrometry_origin nss_two_body_orbit",
           k.max() <= 1 and set(k.index[k == 1]) == want, f"{(k == 1).sum():,} vs {len(want):,}")
 
-    nf = out / "galah_dr4_gaia_dr4_neighbours.parquet"
+    nf = out / prod("neighbours.parquet")
     if nf.exists():
         nb = read_parquet_pd(nf)
         check("neighbours: one row per GALAH star", len(nb) == len(m) and nb.sobject_id.is_unique
@@ -268,7 +271,7 @@ def main():
         check("neighbours: possible_blend null exactly where target_g is null",
               (nb.possible_blend.isna() == nb.target_g.isna()).all(),
               f"{int(nb.possible_blend.fillna(False).sum()):,} flagged")
-        b = read_parquet_pd(out / "galah_dr4_gaia_dr4_blends.parquet")
+        b = read_parquet_pd(out / prod("blends.parquet"))
         bm = b.merge(m[["sobject_id", "gaiadr4_source_id"]], on="sobject_id", how="left", suffixes=("", "_m"))
         check("blends: stars and counterpart ids match the match table",
               (bm.gaiadr4_source_id == bm.gaiadr4_source_id_m).all())
@@ -283,11 +286,12 @@ def main():
               and int(nbn[r5].fillna(0).sum()) == len(b))
         # regression: the manually identified star and its 2.45" companion
         t = b[(b.sobject_id == 140117002101371) & (b.nb_source_id == 3125604592165173888)]
-        check("blends: 06450285+0039450 flagged with its 2.45\" companion",
+        if 140117002101371 in nbn.index:   # GALAH DR4 star (not in GALAH DR3)
+          check("blends: 06450285+0039450 flagged with its 2.45\" companion",
               len(t) == 1 and abs(float(t.sep_arcsec.iloc[0]) - 2.45) < 0.05
               and bool(nbn.loc[140117002101371, "possible_blend"]))
     # dynamics + binarity summary: values equal their source tables
-    df = out / "galah_dr4_gaia_dr4_dynamics_binarity.parquet"
+    df = out / prod("dynamics_binarity.parquet")
     if df.exists():
         d = read_parquet_pd(df).set_index("sobject_id")
         check("dynamics: one row per GALAH spectrum, ids equal the match table",
@@ -306,7 +310,8 @@ def main():
         nn = nn[nn.adopted_in_gaia_source.fillna(False)].set_index("sobject_id")
         x = d[d.astrometry_source == "nss_two_body_orbit"]
         check("dynamics: known-issue stars take parallax/pm from the adopted orbit row",
-              len(x) == 9855 and np.allclose(x.parallax.to_numpy(float), nn.loc[x.index, "parallax"].to_numpy(float))
+              len(x) == len(nn.index.intersection(gsd.index[gsd.parallax.isna()]))   # 9,855 for GALAH DR4
+              and len(x) > 0 and np.allclose(x.parallax.to_numpy(float), nn.loc[x.index, "parallax"].to_numpy(float))
               and gsd.loc[x.index, "parallax"].isna().all(), f"{len(x):,} stars")
         esa = d.index.isin(gsd.index)
         ok = all(np.array_equal(d.loc[esa, f"raw_{c}"].to_numpy(float), gsd.loc[d.index[esa], c].to_numpy(float), equal_nan=True)
@@ -329,7 +334,7 @@ def main():
     # publication catalogue: GALAH columns untouched, swapped columns hold the dynamics table's DR4 values
     pf = out / "galah_dr4_allstar_gaiadr4.parquet"
     if pf.exists():
-        check_publication(cfg, pf, out / "galah_dr4_gaia_dr4_dynamics_binarity.parquet")
+        check_publication(cfg, pf, out / prod("dynamics_binarity.parquet"))
     print(f"\n{sum(results)}/{len(results)} checks passed")
     sys.exit(0 if all(results) else 1)
 

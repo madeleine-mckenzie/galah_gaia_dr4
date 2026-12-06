@@ -22,7 +22,7 @@ import datetime, json, os, pathlib, sys
 import numpy as np, pandas as pd, pyarrow as pa, pyarrow.compute as pc, pyarrow.parquet as pq
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
-from galah_dr4x.common import fix_votable_meta, git_state, load_config, path, read_parquet_pd  # noqa: E402
+from galah_dr4x.common import prod, fix_votable_meta, git_state, load_config, path, read_parquet_pd  # noqa: E402
 from galah_dr4x import dr4_mirror  # noqa: E402
 
 NEW = ["row_origin", "gaiadr4_duplicate_source_id", "photometry_source_id"]
@@ -41,7 +41,7 @@ def main():
         gs = gs.filter(keep).drop(NEW)
     esa_md = gs.schema.metadata
     n_esa = gs.num_rows
-    m = read_parquet_pd(out / "galah_dr4_gaia_dr4_match.parquet",
+    m = read_parquet_pd(out / prod("match.parquet"),
                         columns=["sobject_id", "gaiadr4_source_id", "match_method", "gaiadr4_in_gaia_source",
                                  "gaiadr4_duplicate_source_id", "g_gaia_dr4", "photometry_source_gaia_dr4"]
                         ).rename(columns={"gaiadr4_in_gaia_source": "dr4_in_gaia_source",

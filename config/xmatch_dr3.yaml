@@ -1,0 +1,164 @@
+# GALAH DR3 -> Gaia DR4 crossmatch settings: config/xmatch.yaml (GALAH DR4) with the differences below, run with
+#   XMATCH_CONFIG=config/xmatch_dr3.yaml (slurm/production_dr3.sh). Everything not mentioned here is the DR4 rule.
+#   - input: GALAH_DR3_main_allstar_v2 (scripts/galah_dr3_input.py); ra/dec are Gaia DR2 positions (J2015.5)
+#   - products galah_dr3_gaia_dr4_* in data/output_dr3, interim data in data/interim/xmatch_dr3, reports in reports/dr3
+#   - per-star entries: only those whose 2MASS id is in GALAH DR3 (same sobject_id as in DR4: Aldebaran, Arcturus,
+#     alpha Cen); the others (field 140117, 2019+ spectra) are not in GALAH DR3
+galah_input: inputs/galah_dr3_allstar_ID_ONLY.fits
+galah_release: GALAH DR3
+product_prefix: galah_dr3_gaia_dr4
+reports_dir: reports/dr3
+dr4_root: $OAK/data/gaia/dr4
+interim_dir: data/interim/xmatch_dr3
+output_dir: data/output_dr3
+
+# Input sanity checks (docs/galah_input_checks.md)
+input_checks:
+  # a DR3 id is "far" from its row's ra/dec if the centre of its level-12 HEALPix cell
+  # (source_id >> 35) is more than this from (ra, dec)
+  id_position_far_arcmin: 5.0
+  # if at least this fraction of a field's rows (sobject_id // 1000) are far, the field's
+  # positions are judged wrong and its ids kept; otherwise the far rows' ids are judged wrong
+  bad_position_field_fraction: 0.8
+  # ...but only fields with at least this many rows can be judged (a 1-row field says nothing)
+  min_field_rows: 10
+  # a single far row whose 2MASS designation position sits on the DR3 id (within id_position_far_arcmin) but is
+  # more than this from the GALAH ra/dec has a wrong position, not a wrong id (position_bad_tmass)
+  tmass_position_wrong_arcsec: 60.0
+  # after matching (scripts/xmatch_corrections.py): an id match whose GALAH ra/dec is more than
+  # matched_offset_arcsec from the counterpart (moved to J2000.0) while the 2MASS designation position is within
+  # tmass_agree_arcsec of it also has a wrong GALAH position (position_bad, position_bad_tmass). 2026-12-05: 5 stars,
+  # 10-30" off (docs/galah_position_issue.md). Our thresholds: 2MASS designations are good to ~0.3" (99% < 1.8").
+  matched_offset_arcsec: 10.0
+  tmass_agree_arcsec: 2.0
+
+# Choosing the best DR4 counterpart among dr3_neighbourhood candidates, in this order:
+#   1. probable_match (ESA flag) true first
+#   2. smallest angular_distance
+#   3. smallest |magnitude_difference|
+best_candidate_order: [probable_match, angular_distance, abs_magnitude_difference]
+
+# An id match whose chosen candidate is NOT flagged probable_match is marked low_confidence if
+# |magnitude_difference| or angular_distance exceeds these. (Probable matches: |dmag| 99.9th pct
+# 0.22 mag, distance <= 60 mas; checked 2026-12-03 on the full scan.) Flag only, nothing dropped.
+low_confidence:
+  max_abs_magnitude_difference: 0.3
+  max_angular_distance_mas: 100.0
+
+# Position fallback for rows with no usable DR3 id (or no neighbourhood candidate) but a
+# trustworthy position. The GALAH ra/dec are NOT Gaia DR3 J2016.0 positions (despite the FITS header):
+# they agree with the 2MASS designations (median 0.13", 90% < 0.3") and a fit against DR4 proper
+# motions puts their epoch at ~2001.7 (docs/galah_input_checks.md). So DR4 positions (J2017.5) are
+# moved back to J2000.0 with DR4 proper motions, and the radius allows for 2MASS-level scatter.
+position_match:
+  radius_arcsec: 2.0
+  galah_epoch: 2015.5                  # GALAH DR3 ra/dec = Gaia DR2 ra_dr2/dec_dr2 (J2015.5)
+  dr4_epoch: 2017.5
+  # position matches with |G(GALAH file) - G(DR4)| above this are flagged low_confidence
+  max_abs_g_diff: 0.3
+  # DR4 duplicates (datamodel, all_source_astrometry): quality_flag bit 3 marks the loser of a duplication
+  # (DR4 duplicity criterion 0.12"); astrometric_duplicate_source_id names the preferred entry. Losers are
+  # skipped when their preferred entry is also within the radius, and recorded as dr4_duplicate_loser_*.
+  duplicate_loser_bit: 3
+  # position_bad stars (wrong GALAH position) with a valid DR3 id but no Dr3Neighbourhood candidate:
+  # position-match at the DR3 gaia_source position (epoch J2016.0) instead (4 stars in the April-2021 fields)
+  dr3_position_when_position_bad: true
+  dr3_epoch: 2016.0
+  # stars identified by hand; evidence in docs/unmatched_stars.md. match_method = 'manual'
+  manual: []                          # the DR4 manual match (140117002101371) is not in GALAH DR3
+
+  # stars too bright for the regular DR4 processing: their only DR4 entry is in bright_source_astrometry
+  # (position only). match_method = 'bright_source'; evidence in docs/unmatched_stars.md. The entry must be
+  # within max_sep_arcsec of the 2MASS designation position (offsets = proper motion 2000 -> 2017.5).
+  bright_source:
+    - sobject_id: 141102003801353          # Aldebaran (alpha Tau), 2MASS 04355524+1630331
+      gaiadr4_source_id: 3313069967485704576
+      max_sep_arcsec: 10.0                 # 4.0": pm ~0.2"/yr x 17.5 yr
+      reason: "Aldebaran (alpha Tau). Only DR4 entry is bright_source_astrometry (position only, no parallax/pm/photometry), 4.0 arcsec from the 2MASS position = its proper motion 2000->2017.5. docs/unmatched_stars.md"
+    - sobject_id: 150210005801171          # Arcturus (alpha Boo), 2MASS 14153968+1910558
+      gaiadr4_source_id: 1233966596884553472
+      max_sep_arcsec: 45.0                 # 39.9": pm 2.3"/yr x 17.5 yr
+      reason: "Arcturus (alpha Boo). Only DR4 entry is bright_source_astrometry (position only, no parallax/pm/photometry), 39.9 arcsec from the 2MASS position = its proper motion (2.3 arcsec/yr) over 2000->2017.5. docs/unmatched_stars.md"
+
+  # per-star notes (vetted by hand, 2026-12-05). Written to the match table as star_note = "<code>: <note>";
+  # for unmatched stars the code is the match_note (the reason). Evidence: docs/unmatched_stars.md,
+  # reports/validation/README.md (mismatch candidates), scripts/explore/explore_candidates.py.
+  star_notes:
+    - {sobject_id: 140708001701306, code: not_in_gaia_dr4, note: "alpha Centauri: not in Gaia DR4 (no gaia_source, all_source or bright_source_astrometry entry)"}
+
+# Step 3d: corrections of id matches whose DR4 counterpart is much fainter than the GALAH (DR3) G
+# (scripts/xmatch_corrections.py; diagnosis 2026-12-05 in reports/xmatch/README.md, "Faint counterparts").
+# Examined: dr3_neighbourhood matches with G(GALAH) - G(DR4) < -examine_min_dg. Our rules, not from a paper:
+#   g_from_duplicate_loser   the counterpart has its own DR4 duplication loser (quality_flag bit 3, same star
+#                            published twice) whose G agrees with GALAH (|dG| < g_tol): counterpart kept, the
+#                            loser and its G recorded (dr4_duplicate_loser_*), low_confidence re-evaluated with it.
+#   dr4_duplicate_pair_rematch  no such loser, but a duplication loser L with |G_L - G_GALAH| < g_tol lies within
+#                            max_sep_dr3_arcsec of the DR3 position (J2016.0; DR4 moved with DR4 pm) and the current
+#                            counterpart is fainter by > rematch_min_dg: counterpart replaced by L's preferred entry
+#                            (astrometric_duplicate_source_id), L recorded, as for the position fallback.
+#                            rematch_min_dg = 2.5 log10(2): an unresolved equal pair in DR3 is at most this much
+#                            brighter than either DR4 component, so smaller offsets can be a resolved DR3 blend.
+#   unchanged_bright_neighbour / unchanged_no_alternative   listed in the corrections table, match not changed.
+corrections:
+  examine_min_dg: 0.3
+  g_tol: 0.3
+  max_sep_dr3_arcsec: 2.0
+  rematch_min_dg: 0.753
+  # close pairs (a source with GALAH-like G within max_sep_dr3_arcsec, no duplicate-entry rule applies; 0.2-0.4"
+  # pairs that DR3 did not resolve): the spectrum is linked to the component that dominates the light (the
+  # brighter in DR4 G; its G matches GALAH's DR3 G to a median 0.02 mag) when it is brighter by more than
+  # close_pair_min_dg; otherwise the component at the DR3 position is kept (difference within the noise of
+  # photometry for components this close). Our threshold (user decision 2026-12-05). Evidence:
+  # scripts/explore/check_close_pairs.py, reports/xmatch/corrections.md.
+  close_pair_min_dg: 0.1
+
+# Columns fetched for every DR4 candidate (for validation)
+gaia_source_columns: [source_id, ra, dec, pmra, pmdec, parallax, phot_g_mean_mag, bp_rp, ruwe,
+                      astrometry_origin]
+all_source_astrometry_columns: [source_id, ra, dec, pmra, pmdec, parallax, ruwe, in_gaia_source,
+                                duplicated_source, astrometric_duplicate_source_id, quality_flag,
+                                spurious_class, astro_pipeline]
+all_source_photometry_columns: [source_id, phot_g_mean_mag, bp_rp]
+
+# Slurm job array over mirror regions
+n_tasks: 60
+
+# Step 4: per-table extraction (one Parquet file per Gaia DR4 table; no stacked wide table)
+tables:
+  inventory: docs/mirror_inventory.json   # tables to extract = every present table but dr3_neighbourhood
+  n_tasks: 60
+  output_subdir: tables                   # under output_dir
+  # Extracted but not shipped (moved to <interim_dir>/dropped_tables/ by tables_assemble.py); every row of the
+  # small ones is listed in docs/dropped_tables.md (scripts/drop_tables.py checks nothing is lost).
+  dropped:
+    gaia_source_with_rv: "exact copy of the gaia_source rows that have a radial velocity (same columns)"
+    crowded_field_source: "1 row; that star is also in gaia_source with the same astrometry"
+    vari_pms_oscillator: "6 rows"
+    vari_compact_companion: "17 rows"
+    vari_planetary_transit: "57 rows"
+  dropped_only_in_cf_or_sea: [210803002201013]   # matched stars whose counterpart row was only in a dropped SEA/CF table
+  flags:                                  # step 4c, scripts/tables_flags.py
+    vari_classifier_result:
+      classifier_name: Ovr                # is_primary: the classifier every star in the table has
+    nss_two_body_orbit:                   # adopted_in_gaia_source (rule derived from the data; see script)
+      tie_order: [Orbital, AstroSpectroSB1, OrbitalAlternative]
+      known_issue_types: [OrbitalPoorlyConstrained, AstroSpectroSB2]   # https://www.cosmos.esa.int/web/gaia/dr4-known-issues
+
+# Step 6: dynamics + binarity summary (scripts/dynamics_binarity.py). Which nss_two_body_orbit row summarises a star
+# when none is adopted_in_gaia_source: first type in this list (spectroscopic first: they carry K1/K2/gamma).
+# Our choice, not from a paper.
+dynamics:
+  nss_preference: [SB2, AstroSpectroSB2, EclipsingSpectroSB2, AstroSpectroSB1, EclipsingSpectroSB1, SB1,
+                   SB1ScanAngleK12, SB1ScanAngleK1, Orbital, OrbitalPoorlyConstrained, OrbitalAlternative,
+                   EclipsingBinary, VIMO, Pulsation, PulsationScanAngleK1]
+
+# Step 5: DR4 neighbours of every matched star and the possible_blend flag (scripts/neighbours.py,
+# neighbours_assemble.py). Our choices, not from a paper: GALAH fibres (2dF/HERMES) are ~2" across and typical
+# AAT seeing is 1.5-2", so light from stars within ~3" can enter the fibre.
+neighbours:
+  n_tasks: 20
+  max_radius_arcsec: 5.0
+  radii_arcsec: [2.0, 3.0, 5.0]
+  blend_radius_arcsec: 3.0          # must be one of radii_arcsec
+  blend_min_flux_ratio: 0.1         # possible_blend: neighbours within blend_radius add >= 10% of the target's G flux
+  sea_dedupe_arcsec: 0.1            # drop a SEA component this close to an all_source neighbour of the same target

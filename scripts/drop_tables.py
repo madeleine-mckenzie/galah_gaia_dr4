@@ -18,7 +18,7 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
-from galah_dr4x.common import REPO, git_state, load_config, path, read_gaia_source_pd, read_parquet_pd  # noqa: E402
+from galah_dr4x.common import prod, REPO, git_state, load_config, path, read_gaia_source_pd, read_parquet_pd  # noqa: E402
 from fix_table_metadata import _same_col  # noqa: E402  (same folder)
 
 SHOW = {  # columns listed in the doc for the small tables (besides sobject_id, source_id)
@@ -68,7 +68,7 @@ def main():
     dropped = cfg["tables"]["dropped"]
     ddir = path(cfg["interim_dir"]) / "dropped_tables"
     out = path(cfg["output_dir"]) / cfg["tables"]["output_subdir"]
-    match = read_parquet_pd(path(cfg["output_dir"]) / "galah_dr4_gaia_dr4_match.parquet",
+    match = read_parquet_pd(path(cfg["output_dir"]) / prod("match.parquet"),
                             columns=["sobject_id", "tmass_id", "phot_g_mean_mag"]).set_index("sobject_id")
 
     # 1. checks

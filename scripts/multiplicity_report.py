@@ -18,7 +18,7 @@ import matplotlib.pyplot as plt
 from matplotlib.colors import ListedColormap, LogNorm
 import astropy.units as u
 from astropy.coordinates import SkyCoord
-from galah_dr4x.common import match_full_path, REPO, load_config, path, read_parquet_pd, git_state
+from galah_dr4x.common import prod, match_full_path, REPO, load_config, path, read_parquet_pd, git_state
 
 # palette shared with scripts/xmatch_report.py (dataviz reference palette; checked with the skill validator)
 C1, C2, C3 = "#257de0", "#f47230", "#00b894"
@@ -54,9 +54,9 @@ def main():
     m = read_parquet_pd(match_full_path(cfg),
                         columns=["sobject_id", "gaiadr4_source_id", "match_method", "use_id", "n_candidates",
                                  "phot_g_mean_mag", "dr4_ra", "dr4_dec", "ra", "dec"])
-    nb = read_parquet_pd(out / "galah_dr4_gaia_dr4_neighbours.parquet")
-    b = read_parquet_pd(out / "galah_dr4_gaia_dr4_blends.parquet")
-    cnt = read_parquet_pd(out / "galah_dr4_gaia_dr4_table_counts.parquet").set_index("sobject_id")
+    nb = read_parquet_pd(out / prod("neighbours.parquet"))
+    b = read_parquet_pd(out / prod("blends.parquet"))
+    cnt = read_parquet_pd(out / prod("table_counts.parquet")).set_index("sobject_id")
     cand = read_parquet_pd(idir / "candidates.parquet",
                            columns=["sobject_id", "dr4_source_id", "rank", "angular_distance", "galah_g",
                                     "dr4_phot_g_mean_mag", "probable_match", "use_id"])

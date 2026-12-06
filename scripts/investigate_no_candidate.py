@@ -57,7 +57,7 @@ def main():
     assert d3.source_id.dtype == np.int64
     miss = miss.merge(d3.add_prefix("dr3_").rename(columns={"dr3_source_id": "gaiadr3_source_id"}),
                       on="gaiadr3_source_id", how="left", validate="one_to_one")
-    (REPO / "reports/xmatch/figs").mkdir(parents=True, exist_ok=True)
+    (REPO / cfg.get("reports_dir", "reports") / "xmatch/figs").mkdir(parents=True, exist_ok=True)
     miss_files = set(D3.file_of(ids, a.dr3_root))
     ctrl_ids = m[(m.match_method == "dr3_neighbourhood")].gaiadr3_source_id.astype(np.int64).values
     pool = ctrl_ids[np.isin(D3.file_of(ctrl_ids, a.dr3_root), list(miss_files))]
@@ -103,7 +103,7 @@ def main():
     ax.scatter(lon_m, np.radians(m.dec.loc[lon_m.index]), s=0.3, color=GREY, alpha=0.3, rasterized=True)
     ax.scatter(lon, np.radians(miss.dec), s=10, color=C2, edgecolors="white", linewidths=0.3)
     ax.set_xticklabels([]); ax.set_title("Sky (no-candidate stars in orange)", pad=10)
-    fig.tight_layout(); fig.savefig(REPO / "reports/xmatch/figs/09_no_candidate.png", dpi=130, bbox_inches="tight")
+    fig.tight_layout(); fig.savefig(REPO / cfg.get("reports_dir", "reports") / "xmatch/figs/09_no_candidate.png", dpi=130, bbox_inches="tight")
 
     yr = (miss.sobject_id // 10**13).value_counts().sort_index()
     fields = (miss.sobject_id // 1000).value_counts()
@@ -122,7 +122,7 @@ Largest groups by field (sobject_id // 1000): {fields.head(8).to_dict()}.
 ## The stars
 {miss[['sobject_id', 'gaiadr3_source_id', 'phot_g_mean_mag', 'dr3_astrometric_params_solved', 'dr3_duplicated_source', 'dr3_ruwe', 'dr3_id_in_dr4_gaia_source', 'dr3_id_in_dr4_all_source', 'match_method', 'match_sep_arcsec', 'dr4_n_within_3arcsec']].to_markdown(index=False, floatfmt='.3f')}
 """
-    (REPO / "reports/xmatch/no_candidate.md").write_text(rep)
+    (REPO / cfg.get("reports_dir", "reports") / "xmatch/no_candidate.md").write_text(rep)
     print(tab.to_string(index=False))
 
 

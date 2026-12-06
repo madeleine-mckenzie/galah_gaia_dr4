@@ -22,7 +22,7 @@ Usage: python scripts/neighbours_assemble.py
 """
 import argparse, json
 import numpy as np, pandas as pd, pyarrow as pa, pyarrow.parquet as pq
-from galah_dr4x.common import load_config, path, read_parquet_pd, write_sidecar
+from galah_dr4x.common import prod, load_config, path, read_parquet_pd, write_sidecar
 
 
 def rtag(r):
@@ -59,7 +59,7 @@ def write_blends(cfg, nb, m):
             "target_g", "nb_g", "dg", "flux_ratio", "target_bp_rp", "nb_bp_rp", "plx_diff_sigma", "pm_diff_mas_yr",
             "in_dr4_nss_resolved_pair", "in_dr4_optical_pair"]
     b = b[lead + [c for c in b.columns if c not in lead]]
-    f = path(cfg["output_dir"]) / "galah_dr4_gaia_dr4_blends.parquet"
+    f = path(cfg["output_dir"]) / prod("blends.parquet")
     pq.write_table(pa.Table.from_pandas(b, preserve_index=False), f, compression="zstd")
     write_sidecar(f, neighbours=nc, rows=len(b), stars=int(b.sobject_id.nunique()),
                   within_blend_radius_rows=int(b.within_blend_radius.sum()),
@@ -105,13 +105,13 @@ def main():
     assert fcol in res, "blend_radius_arcsec must be one of radii_arcsec"
     res["possible_blend"] = (res[fcol] >= nc["blend_min_flux_ratio"]).astype("boolean").where(res[fcol].notna())
 
-    m = read_parquet_pd(path(cfg["output_dir"]) / "galah_dr4_gaia_dr4_match.parquet", columns=["sobject_id", "gaiadr4_source_id"])
+    m = read_parquet_pd(path(cfg["output_dir"]) / prod("match.parquet"), columns=["sobject_id", "gaiadr4_source_id"])
     res.index = pd.Index(res.index.astype(np.int64), name="gaiadr4_source_id").astype("Int64")
     out = m.merge(res.reset_index(), on="gaiadr4_source_id", how="left", validate="many_to_one")
     assert len(out) == len(m) and out.sobject_id.is_unique
     out["sobject_id"] = out.sobject_id.astype(np.int64)
     blends = write_blends(cfg, nb, m)
-    f = path(cfg["output_dir"]) / "galah_dr4_gaia_dr4_neighbours.parquet"
+    f = path(cfg["output_dir"]) / prod("neighbours.parquet")
     pq.write_table(pa.Table.from_pandas(out, preserve_index=False), f, compression="zstd")
     matched = out.gaiadr4_source_id.notna()
     counts = {"stars": len(out), "matched": int(matched.sum()), "with_target_g": int(out.target_g.notna().sum()),

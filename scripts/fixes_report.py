@@ -11,7 +11,7 @@ import numpy as np, pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from galah_dr4x.common import upgrade_columns, match_full_path, REPO, load_config, path, read_parquet_pd, git_state
+from galah_dr4x.common import prod, upgrade_columns, match_full_path, REPO, load_config, path, read_parquet_pd, git_state
 
 import importlib.util
 _spec = importlib.util.spec_from_file_location("xr", REPO / "scripts/xmatch_report.py")
@@ -44,10 +44,10 @@ def main():
 
     # ================= match corrections ==================================================================
     od = REPO / "reports/xmatch"; fd = od / "figs"
-    m0 = read_parquet_pd(bdir / "galah_dr4_gaia_dr4_match.parquet")
+    m0 = read_parquet_pd(bdir / prod("match.parquet"))
     m1 = read_parquet_pd(match_full_path(cfg))  # internal names, like the "before" table
-    cor = read_parquet_pd(out / "galah_dr4_gaia_dr4_match_corrections.parquet")
-    cmeta = json.loads(open(str(out / "galah_dr4_gaia_dr4_match_corrections.parquet") + ".json").read())
+    cor = read_parquet_pd(out / prod("match_corrections.parquet"))
+    cmeta = json.loads(open(str(out / prod("match_corrections.parquet")) + ".json").read())
     cc = cfg["corrections"]
     gg = m1["phot_g_mean_mag_gaia_dr3" if "phot_g_mean_mag_gaia_dr3" in m1 else "phot_g_mean_mag"].astype(float)
     gr = pd.to_numeric(m1.dr4_phot_g_mean_mag if "dr4_phot_g_mean_mag" in m1 else m1.raw_phot_g_mean_mag_gaia_dr4).astype(float)
@@ -77,8 +77,8 @@ def main():
     def nfaint(d, t):
         return int((d < -t).sum())
     lc0, lc1 = int(m0.low_confidence.sum()), int(m1.low_confidence.sum())
-    nb0 = read_parquet_pd(bdir / "galah_dr4_gaia_dr4_neighbours.parquet", ["sobject_id", "gaiadr4_source_id", "possible_blend", "target_g"])
-    nb1 = read_parquet_pd(out / "galah_dr4_gaia_dr4_neighbours.parquet", ["sobject_id", "gaiadr4_source_id", "possible_blend", "target_g"])
+    nb0 = read_parquet_pd(bdir / prod("neighbours.parquet"), ["sobject_id", "gaiadr4_source_id", "possible_blend", "target_g"])
+    nb1 = read_parquet_pd(out / prod("neighbours.parquet"), ["sobject_id", "gaiadr4_source_id", "possible_blend", "target_g"])
     pbn0 = int((nb0.gaiadr4_source_id.notna() & nb0.possible_blend.isna()).sum())
     nulls = nb1[nb1.gaiadr4_source_id.notna() & nb1.possible_blend.isna()].merge(
         m1[["sobject_id", "match_method", "dr4_in_gaia_source", "dr4_astrometry_origin", "phot_g_mean_mag"]], on="sobject_id")
@@ -172,7 +172,7 @@ G from the duplicate entry (first 10):
 """
     # ---- checks behind the README notes ---------------------------------------------------------------
     from galah_dr4x import dr3_mirror as D3
-    dyn = read_parquet_pd(out / "galah_dr4_gaia_dr4_dynamics_binarity.parquet", ["sobject_id", "gaiadr3_source_id", "ruwe", "possible_blend"])
+    dyn = read_parquet_pd(out / prod("dynamics_binarity.parquet"), ["sobject_id", "gaiadr3_source_id", "ruwe", "possible_blend"])
     pb = dyn[dyn.possible_blend.fillna(False).astype(bool) & dyn.gaiadr3_source_id.notna()]
     r3 = D3.fetch(pb.gaiadr3_source_id.astype(np.int64).unique(), ["ruwe"]).drop_duplicates("source_id").set_index("source_id").ruwe
     pb = pb.assign(dr3_ruwe=r3.reindex(pb.gaiadr3_source_id.astype(np.int64)).values, dr4_ruwe=pd.to_numeric(pb.ruwe).astype(float))
@@ -192,11 +192,11 @@ not binary evidence for these stars.
     # ================= RV fill ==========================================================================
     rd = REPO / "reports/multiplicity"; (rd / "figs").mkdir(parents=True, exist_ok=True)
     # before: old names (rv_source / radial_velocity, value all_source_rvs.radial_velocity_single); upgrade_columns maps them
-    v0 = upgrade_columns(read_parquet_pd(bdir / "galah_dr4_gaia_dr4_dynamics_binarity.parquet", ["sobject_id", "rv_source", "radial_velocity"]))
-    v1 = read_parquet_pd(out / "galah_dr4_gaia_dr4_dynamics_binarity.parquet",
+    v0 = upgrade_columns(read_parquet_pd(bdir / prod("dynamics_binarity.parquet"), ["sobject_id", "rv_source", "radial_velocity"]))
+    v1 = read_parquet_pd(out / prod("dynamics_binarity.parquet"),
                          ["sobject_id", "rv_source_gaia_dr4", "radial_velocity_gaia_dr4", "radial_velocity_single_is_valid",
                           "radial_velocity_single", "rv_invalid_reason"])
-    dmeta = json.loads(open(str(out / "galah_dr4_gaia_dr4_dynamics_binarity.parquet") + ".json").read())
+    dmeta = json.loads(open(str(out / prod("dynamics_binarity.parquet")) + ".json").read())
     F = "all_source_rvs"
     f0 = v0[v0.rv_source_gaia_dr4 == F]
     lost = v1[v1.sobject_id.isin(f0.sobject_id) & (v1.rv_source_gaia_dr4 != F)]

@@ -34,7 +34,7 @@ import pathlib, re, sys
 import numpy as np, pandas as pd, pyarrow as pa, pyarrow.parquet as pq
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
-from galah_dr4x.common import VOT_KEY, load_config, path, read_gaia_source_pd, read_parquet_pd, write_sidecar  # noqa: E402
+from galah_dr4x.common import prod, VOT_KEY, load_config, path, read_gaia_source_pd, read_parquet_pd, write_sidecar  # noqa: E402
 
 CORR = ["ra_dec_corr", "ra_parallax_corr", "ra_pmra_corr", "ra_pmdec_corr", "dec_parallax_corr", "dec_pmra_corr",
         "dec_pmdec_corr", "parallax_pmra_corr", "parallax_pmdec_corr", "pmra_pmdec_corr"]
@@ -79,14 +79,14 @@ def main():
     rd = lambda t, cols: read_parquet_pd(T / f"{t}.parquet", columns=cols)  # noqa: E731
     meta = {}  # column -> (unit, description)
 
-    m = read_parquet_pd(out_dir / "galah_dr4_gaia_dr4_match.parquet",
+    m = read_parquet_pd(out_dir / prod("match.parquet"),
                         columns=["sobject_id", "tmass_id", "gaiadr3_source_id", "gaiadr4_source_id", "match_method"])
     n_all = len(m)
     res = m.set_index("sobject_id")
-    for c, d in {"sobject_id": "GALAH DR4 spectrum identifier", "tmass_id": "2MASS identifier (GALAH input)",
+    for c, d in {"sobject_id": f"{cfg['galah_release']} spectrum identifier", "tmass_id": "2MASS identifier (GALAH input)",
                  "gaiadr3_source_id": "Gaia DR3 source_id (GALAH input)",
-                 "gaiadr4_source_id": "Gaia DR4 counterpart (galah_dr4_gaia_dr4_match)",
-                 "match_method": "How the DR4 counterpart was found (galah_dr4_gaia_dr4_match)"}.items():
+                 "gaiadr4_source_id": f"Gaia DR4 counterpart ({cfg['product_prefix']}_match)",
+                 "match_method": f"How the DR4 counterpart was found ({cfg['product_prefix']}_match)"}.items():
         meta[c] = (None, d)
 
     # --- astrometry -----------------------------------------------------------------------------------
@@ -106,11 +106,11 @@ def main():
     res["astrometry_source"] = np.where(res.row_origin == "gaia_source", "gaia_source",
                                         np.where(dup, "all_source_astrometry", None))
     res = res.drop(columns="row_origin")
-    lid = read_parquet_pd(out_dir / "galah_dr4_gaia_dr4_match.parquet", columns=["sobject_id", "gaiadr4_duplicate_source_id"])
+    lid = read_parquet_pd(out_dir / prod("match.parquet"), columns=["sobject_id", "gaiadr4_duplicate_source_id"])
     res["gaiadr4_duplicate_source_id"] = lid.set_index("sobject_id").gaiadr4_duplicate_source_id.reindex(res.index).astype("Int64")
     meta["gaiadr4_duplicate_source_id"] = (None, "DR4 published this star twice: the other ('duplicate', quality_flag bit 3) "
                                            "entry, whose astrometric_duplicate_source_id is gaiadr4_source_id (as in "
-                                           "galah_dr4_gaia_dr4_match). For counterparts not in ESA's gaia_source "
+                                           f"{cfg['product_prefix']}_match). For counterparts not in ESA's gaia_source "
                                            "(astrometry_source all_source_astrometry) the photometry and RV are on it")
 
     nss = rd("nss_two_body_orbit", None)
@@ -151,7 +151,7 @@ def main():
         res[f"raw_{c}"] = res[c].where(esa)
         meta[f"raw_{c}"] = (u, f"ESA gaia_source value for gaiadr4_source_id, unchanged (null if not in ESA gaia_source): {d}")
     # best photometry: one definition, from the match table
-    mp = read_parquet_pd(out_dir / "galah_dr4_gaia_dr4_match.parquet",
+    mp = read_parquet_pd(out_dir / prod("match.parquet"),
                          columns=["sobject_id", "g_gaia_dr4", "bp_rp_gaia_dr4", "photometry_source_gaia_dr4"]).set_index("sobject_id")
     for c in mp.columns:
         res[c] = mp[c].reindex(res.index)
@@ -264,12 +264,12 @@ def main():
         n = rd(t, ["sobject_id"]).sobject_id.value_counts()
         res[col] = n.reindex(res.index).fillna(0).astype("int16")
         meta[col] = (None, f"Rows in {t} that involve this star (either role)")
-    nb = read_parquet_pd(out_dir / "galah_dr4_gaia_dr4_neighbours.parquet",
+    nb = read_parquet_pd(out_dir / prod("neighbours.parquet"),
                          columns=["sobject_id", "possible_blend", "nb_n_r2", "nb_n_r3", "nb_flux_ratio_r3",
                                   "nb_nearest_sep_arcsec", "nb_nearest_dg"]).set_index("sobject_id")
     res = res.join(nb, how="left")
     for c, (u, d) in {"possible_blend": (None, "DR4 neighbours within 3 arcsec add >= 10% of the star's G flux "
-                                         "(galah_dr4_gaia_dr4_neighbours)"),
+                                         f"({cfg['product_prefix']}_neighbours)"),
                       "nb_n_r2": (None, "DR4 neighbours within 2 arcsec"), "nb_n_r3": (None, "DR4 neighbours within 3 arcsec"),
                       "nb_flux_ratio_r3": (None, "Summed G flux of neighbours within 3 arcsec / star's G flux"),
                       "nb_nearest_sep_arcsec": ("arcsec", "Separation of the nearest DR4 neighbour (within 5 arcsec)"),
@@ -314,12 +314,12 @@ def main():
                                    (pa.string() if f.type == pa.large_string() else f.type)) for f in t.schema]))
     missing = [c for c in t.column_names if c not in meta]
     assert not missing, f"no description: {missing}"
-    desc = ("GALAH DR4 x Gaia DR4: one row per GALAH spectrum with 6D phase-space inputs and binarity indicators "
+    desc = (f"{cfg['galah_release']} x Gaia DR4: one row per GALAH spectrum with 6D phase-space inputs and binarity indicators "
             "(galah_gaia_dr4 scripts/dynamics_binarity.py). Epoch J2017.5.")
-    md = {VOT_KEY: votable_header(t, meta, "galah_dr4_gaia_dr4_dynamics_binarity", desc),
+    md = {VOT_KEY: votable_header(t, meta, prod("dynamics_binarity", cfg), desc),
           b"IVOA.VOTable-Parquet.version": b"1.0"}
     t = t.replace_schema_metadata(md)
-    f = out_dir / "galah_dr4_gaia_dr4_dynamics_binarity.parquet"
+    f = out_dir / prod("dynamics_binarity.parquet")
     pq.write_table(t, f, compression="zstd")
     counts = {"rows": len(res), "astrometry_source": {str(k): int(v) for k, v in res.astrometry_source.value_counts(dropna=False).items()},
               "rv_source_gaia_dr4": {str(k): int(v) for k, v in res.rv_source_gaia_dr4.value_counts(dropna=False).items()},

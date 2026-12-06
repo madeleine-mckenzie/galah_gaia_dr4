@@ -101,7 +101,7 @@ def main():
         else:
             lines.append(f"no all_source source within {a.radius}\"")
         lines.append("")
-    out = REPO / "reports/xmatch/unmatched_neighbours.md"
+    out = REPO / cfg.get("reports_dir", "reports") / "xmatch/unmatched_neighbours.md"
     out.write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 

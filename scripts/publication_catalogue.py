@@ -26,7 +26,7 @@ Usage: python scripts/publication_catalogue.py
 import xml.etree.ElementTree as ET
 import numpy as np, pandas as pd, pyarrow as pa, pyarrow.compute as pc, pyarrow.parquet as pq
 from astropy.io import fits
-from galah_dr4x.common import VOT_KEY, load_config, path, write_sidecar
+from galah_dr4x.common import prod, VOT_KEY, load_config, path, write_sidecar
 
 NAME = "galah_dr4_allstar_gaiadr4"
 SWAP = {  # allstar column -> (dynamics column, new name, unit, description <= 68 chars: one FITS TCOMM card)
@@ -80,7 +80,7 @@ def main():
                 a = a.astype(a.dtype.newbyteorder("="))
                 cols[n] = pa.array(a)
     n_rows = len(cols["sobject_id"])
-    dyn = pq.read_table(out / "galah_dr4_gaia_dr4_dynamics_binarity.parquet")
+    dyn = pq.read_table(out / prod("dynamics_binarity.parquet"))
     dmeta = vot_meta(dyn.schema)
     # align dynamics rows to allstar order
     sid = cols["sobject_id"].to_numpy()

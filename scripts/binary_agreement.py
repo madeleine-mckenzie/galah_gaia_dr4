@@ -18,7 +18,7 @@ Usage (compute node): python scripts/binary_agreement.py [--products data/output
 """
 import argparse
 import numpy as np, pandas as pd
-from galah_dr4x.common import REPO, load_config, path, read_parquet_pd, git_state
+from galah_dr4x.common import prod, REPO, load_config, path, read_parquet_pd, git_state
 
 
 def rates(a, b, name_a, name_b):
@@ -40,7 +40,7 @@ def main():
                         columns=["sobject_id", "star_key", "gaiadr4_source_id", "galah_phot_g_mean_mag", "galah_rv_variable",
                                  "spec_n_rv", "spec_flag_sp_or", "spec_n_spec_rv_comp_nr_ge2", "galah_snr_px_ccd3"])
     v = v[v.gaiadr4_source_id.notna()]
-    dyn = read_parquet_pd(P / "galah_dr4_gaia_dr4_dynamics_binarity.parquet",
+    dyn = read_parquet_pd(P / prod("dynamics_binarity.parquet"),
                           ["sobject_id", "binary_evidence", "nss_solution_types", "rv_assumed_sb2", "fraction_double_lined",
                            "rv_chisq_pvalue", "rv_renormalised_gof", "rv_nb_transits", "in_rvs_two_body_orbit",
                            "in_nss_non_linear_spectro", "possible_blend", "nss_n_resolved_pairs"])
