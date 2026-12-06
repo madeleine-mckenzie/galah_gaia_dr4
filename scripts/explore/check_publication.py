@@ -13,7 +13,7 @@ for n in d.columns.names:
     if n in swapped: continue
     a = np.asarray(d[n]); b = t[n].to_numpy(zero_copy_only=False)
     if a.dtype.kind in "SU":
-        ok = (np.char.strip(a.astype(str)) == b.astype(str)).all()
+        ok = (np.char.rstrip(a.astype(str)) == b.astype(str)).all()
     elif a.dtype.kind == "f":
         ok = np.array_equal(a.astype(a.dtype.newbyteorder("=")), b, equal_nan=True)
     else:
@@ -28,3 +28,10 @@ for a, b in [("gaiadr4_source_id", "gaiadr4_source_id"), ("phot_g_mean_mag", "ph
     print(f"{a} == dynamics {b}:", bool(((x == y) | (x.isna() & y.isna())).all()))
 g3 = np.asarray(d["phot_g_mean_mag"], float); print("median G(DR3) - G(DR4):", np.nanmedian(g3 - p.phot_g_mean_mag.values.astype(float)))
 print(p.loc[[141102003801353, 150210005801171, 210115002201239]].to_string())
+# the FITS copy: swapped columns must hold DR4 values (same as the Parquet), not GALAH's DR3 values
+from astropy.io import fits as F
+fd = F.open(path(cfg["output_dir"]).parent / "output_fits" / "galah_dr4_allstar_gaiadr4.fits", memmap=True)[1]
+for n in ["phot_g_mean_mag", "bp_rp", "ruwe", "parallax", "parallax_error", "rv_gaia_dr4", "e_rv_gaia_dr4"]:
+    x = np.asarray(fd.data[n], float); y = t[n].to_numpy(zero_copy_only=False).astype(np.asarray(fd.data[n]).dtype).astype(float)
+    old = {"rv_gaia_dr4": "rv_gaia_dr3", "e_rv_gaia_dr4": "e_rv_gaia_dr3"}.get(n, n)
+    print(f"FITS {n}: equals Parquet (DR4) {np.array_equal(x, y, equal_nan=True)}; equals GALAH DR3 {np.array_equal(x, np.asarray(d[old], float), equal_nan=True)}")

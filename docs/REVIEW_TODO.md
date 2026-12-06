@@ -28,6 +28,15 @@ Ticked items are done.
         the counterpart has no RV, it also takes the duplicate entry's valid `radial_velocity_single` (224 stars,
         `rv_source`).
       - The user accepted this on condition that it is stated explicitly.
+- [ ] **Match table naming:** rename the GALAH-input photometry `phot_g_mean_mag` / `bp_rp` (Gaia DR3) to
+      `dr3_phot_g_mean_mag` / `dr3_bp_rp`, and add `dr4_star_phot_g_mean_mag` / `dr4_star_bp_rp`: the DR4 photometry
+      representing the star (the duplicate entry's for the 384). The user found the unprefixed DR3 pair misleading.
+- [ ] `final_checks`: the publication catalogue's swapped columns (G, BP-RP, RUWE, parallax, RV) must equal the DR4
+      values and must not equal GALAH's DR3 values, in both the Parquet and the FITS copy. On 2026-12-05 a FITS-writer
+      bug copied GALAH's DR3 values into the same-named columns; it was caught by hand and fixed.
+- [ ] Publication catalogue descriptions: GALAH columns carry GALAH's own text and FITS column definitions, unchanged.
+      Notes formerly appended to them go to the README caveats: `ra`/`dec` are 2MASS-epoch positions; `logg`, `mass`,
+      `age`, `lbol` and `r_*` were computed by GALAH with Gaia DR3 inputs.
 - [ ] Precision: full precision for testing now; **float32** for the publication catalogue later (user).
 
 ## To check

@@ -29,14 +29,14 @@ from astropy.io import fits
 from galah_dr4x.common import VOT_KEY, load_config, path, write_sidecar
 
 NAME = "galah_dr4_allstar_gaiadr4"
-SWAP = {  # allstar column -> (dynamics column, new name, unit, description)
-    "phot_g_mean_mag": ("phot_g_mean_mag", "phot_g_mean_mag", "mag", "Gaia DR4 G mean magnitude of the counterpart (replaces GALAH's Gaia DR3 value)"),
-    "bp_rp": ("bp_rp", "bp_rp", "mag", "Gaia DR4 BP-RP colour of the counterpart (replaces GALAH's Gaia DR3 value)"),
-    "ruwe": ("ruwe", "ruwe", None, "Gaia DR4 RUWE of the counterpart (null when the astrometry comes from a non-single-star or source-environment solution; replaces DR3)"),
-    "parallax": ("parallax", "parallax", "mas", "Gaia DR4 parallax of the counterpart (adopted orbit for DR4 known-issue stars, see astrometry_source; replaces DR3)"),
-    "parallax_error": ("parallax_error", "parallax_error", "mas", "Gaia DR4 parallax error (replaces DR3)"),
-    "rv_gaia_dr3": ("radial_velocity", "rv_gaia_dr4", "km/s", "Gaia DR4 radial velocity of the counterpart (rv_source says which DR4 table; replaces rv_gaia_dr3)"),
-    "e_rv_gaia_dr3": ("radial_velocity_error", "e_rv_gaia_dr4", "km/s", "Gaia DR4 radial velocity error (replaces e_rv_gaia_dr3)"),
+SWAP = {  # allstar column -> (dynamics column, new name, unit, description <= 68 chars: one FITS TCOMM card)
+    "phot_g_mean_mag": ("phot_g_mean_mag", "phot_g_mean_mag", "mag", "Gaia DR4 G magnitude (see photometry_source_id_gaia_dr4)"),
+    "bp_rp": ("bp_rp", "bp_rp", "mag", "Gaia DR4 BP-RP colour (see photometry_source_id_gaia_dr4)"),
+    "ruwe": ("ruwe", "ruwe", None, "Gaia DR4 renormalised unit weight error"),
+    "parallax": ("parallax", "parallax", "mas", "Gaia DR4 parallax (see astrometry_source)"),
+    "parallax_error": ("parallax_error", "parallax_error", "mas", "Gaia DR4 parallax error"),
+    "rv_gaia_dr3": ("radial_velocity", "rv_gaia_dr4", "km/s", "Gaia DR4 radial velocity (see rv_source)"),
+    "e_rv_gaia_dr3": ("radial_velocity_error", "e_rv_gaia_dr4", "km/s", "Gaia DR4 radial velocity error"),
 }
 # GALAH outputs computed with Gaia DR3 parallax-based distances (Buder et al. 2024): kept as published
 GALAH_DR3_DERIVED = ["logg", "e_logg", "mass", "age", "lbol", "r_med", "r_lo", "r_hi"]
@@ -74,7 +74,7 @@ def main():
         for n in names:
             a = np.asarray(data[n])
             if a.dtype.kind in "SU":
-                cols[n] = pa.array(np.char.strip(a.astype(str)))
+                cols[n] = pa.array(np.char.rstrip(a.astype(str)))  # FITS pads with trailing blanks; leading ones are GALAH's
             else:
                 a = a.astype(a.dtype.newbyteorder("="))
                 cols[n] = pa.array(a)
@@ -128,30 +128,21 @@ def main():
     for n in names:
         if n in SWAP:
             dcol, new, unit, desc = SWAP[n]
-            if n in rvv:
-                arr = pa.array(rvv[n], pa.float64(), mask=np.isnan(rvv[n]))
-            elif n in phot:
-                arr = pa.array(phot[n], pa.float64(), mask=np.isnan(phot[n]))
-                desc += "; for stars whose DR4 duplicate entry carries their light, that entry's value (photometry_source_id_gaia_dr4)"
-            else:
-                arr = dyn[dcol].combine_chunks()
+            # same type as GALAH's column (float32 'E' is also Gaia's native precision for these)
+            gt = pa.float32() if np.dtype(cols[n].type.to_pandas_dtype()) == np.float32 else pa.float64()
+            v = rvv[n] if n in rvv else phot[n] if n in phot else dyn[dcol].to_numpy(zero_copy_only=False).astype(float)
+            arr = pa.array(v.astype(gt.to_pandas_dtype()), gt, mask=np.isnan(v))
             arrays.append(arr); fields.append(new); meta[new] = (unit, desc)
             if n == "bp_rp":
                 arrays.append(pa.array([None if x is pd.NA else int(x) for x in phot_src], pa.int64()))
                 fields.append("photometry_source_id_gaia_dr4")
-                meta["photometry_source_id_gaia_dr4"] = (None, "Gaia DR4 source_id whose photometry gives phot_g_mean_mag and bp_rp: "
-                                                         "gaiadr4_source_id, or its DR4 duplicate entry when that carries the star's light")
+                meta["photometry_source_id_gaia_dr4"] = (None, "Gaia DR4 source_id of the photometry (duplicate entry if it has the light)")
         else:
             arrays.append(cols[n]); fields.append(n)
-            d = galah_desc.get(n) or ""
-            if n in ("ra", "dec"):
-                d += " (GALAH allstar value; agrees with the 2MASS designation, epoch ~2000, not Gaia DR3 J2016.0)"
-            if n in GALAH_DR3_DERIVED:
-                d += " (GALAH DR4 value, computed with Gaia DR3 inputs; not recomputed with DR4)"
-            meta[n] = (galah_unit.get(n), "GALAH DR4: " + d)
+            meta[n] = (galah_unit.get(n), galah_desc.get(n) or "")  # GALAH's own text, unchanged
         if n == "gaiadr3_source_id":
             arrays.append(dyn["gaiadr4_source_id"].combine_chunks()); fields.append("gaiadr4_source_id")
-            meta["gaiadr4_source_id"] = (None, "Gaia DR4 source_id of the counterpart (galah_dr4_gaia_dr4_match; null if none)")
+            meta["gaiadr4_source_id"] = (None, "Gaia DR4 source_id of the counterpart (null if none)")
     for c in dyn.column_names:
         if c in DYN_SKIP:
             continue
@@ -159,7 +150,7 @@ def main():
         assert new not in fields, f"name clash: {new}"
         arrays.append(pa.array(list(rv_src), pa.string()) if c == "rv_source" else dyn[c].combine_chunks()); fields.append(new)
         u, d = dmeta.get(c, (None, ""))
-        meta[new] = (u, "Gaia DR4 (dynamics table): " + d)
+        meta[new] = (u, d)
     t = pa.Table.from_arrays(arrays, names=fields)
     desc = ("GALAH DR4 allstar (240705) with Gaia DR4: Gaia DR3 values (G, BP-RP, RUWE, parallax, RV) replaced by those of "
             "the Gaia DR4 counterpart, plus Gaia DR4 astrometry, RV statistics and non-single-star information. "
@@ -171,6 +162,98 @@ def main():
                   swapped={k: v[1] for k, v in SWAP.items()}, galah_dr3_derived_kept=GALAH_DR3_DERIVED,
                   dynamics_renamed=DYN_RENAME)
     print(f"wrote {f}: {t.num_rows:,} rows x {t.num_columns} columns")
+    ff = path(cfg["output_dir"]).parent / "output_fits" / f"{NAME}.fits"
+    write_fits(t, meta, src, ff)
+    write_sidecar(ff, rows=t.num_rows, columns=t.num_columns, galah_allstar=str(src), description=desc,
+                  note="GALAH columns copied with GALAH's own FITS column definitions and data (format, TNULL, TUCD, TCOMM); "
+                       "other columns: TNULL only where the column has nulls; long descriptions as CONTINUE cards, as in GALAH's file")
+
+
+def write_fits(t, meta, galah_file, ff):
+    """FITS copy that keeps GALAH's column definitions for GALAH's columns (and their raw data, for unchanged ones);
+    other columns get TNULL only when they contain nulls; nullable booleans become int16 with TNULL -1.
+    Reads the file back and compares every column with the Arrow table."""
+    swapped_new = {v[1]: k for k, v in SWAP.items()}
+    with fits.open(galah_file, memmap=True) as h:
+        gh = h[1].header; gd = h[1].data
+        gcols = {c.name: c for c in h[1].columns}
+        gnum = {gh[f"TTYPE{i}"]: i for i in range(1, gh["TFIELDS"] + 1)}
+        out_cols, cards = [], []
+        for name in t.column_names:
+            a = t[name].combine_chunks()
+            unit, desc = meta.get(name, (None, ""))
+            ucd = None
+            if name in swapped_new:  # DR4 value in GALAH's column definition (checked first: some keep GALAH's name)
+                c = gcols[swapped_new[name]]
+                v = a.to_numpy(zero_copy_only=False).astype(float)
+                col = fits.Column(name=name, format=c.format, unit=unit, array=v.astype(np.float32 if c.format == "E" else np.float64))
+                ucd = gh.get(f"TUCD{gnum[swapped_new[name]]}")
+            elif name in gcols:  # unchanged GALAH column: GALAH's definition and data
+                c = gcols[name]
+                col = fits.Column(name=name, format=c.format, null=c.null, unit=c.unit, disp=c.disp, array=np.asarray(gd[name]))
+                desc = gh.get(f"TCOMM{gnum[name]}"); ucd = gh.get(f"TUCD{gnum[name]}")
+            else:
+                ty, nn = a.type, a.null_count
+                if pa.types.is_floating(ty):
+                    v = a.to_numpy(zero_copy_only=False).astype(np.float32 if ty == pa.float32() else np.float64)
+                    col = fits.Column(name=name, format="E" if ty == pa.float32() else "D", unit=unit, array=v)
+                elif pa.types.is_integer(ty):
+                    dt = {8: np.int16, 16: np.int16, 32: np.int32, 64: np.int64}[ty.bit_width]
+                    fmt = {np.int16: "I", np.int32: "J", np.int64: "K"}[dt]
+                    nullv = int(np.iinfo(dt).min) if nn else None
+                    v = pc.fill_null(a, nullv).to_numpy(zero_copy_only=False).astype(dt) if nn else a.to_numpy(zero_copy_only=False).astype(dt)
+                    col = fits.Column(name=name, format=fmt, null=nullv, unit=unit, array=v)
+                elif pa.types.is_boolean(ty):
+                    if nn:
+                        v = np.where(a.is_null().to_numpy(zero_copy_only=False), -1,
+                                     pc.fill_null(a, False).to_numpy(zero_copy_only=False).astype(np.int16)).astype(np.int16)
+                        col = fits.Column(name=name, format="I", null=-1, array=v)
+                    else:
+                        col = fits.Column(name=name, format="L", array=a.to_numpy(zero_copy_only=False).astype(bool))
+                elif pa.types.is_string(ty) or pa.types.is_large_string(ty):
+                    v = np.array([x if x is not None else "" for x in a.to_pylist()], dtype=str)
+                    w = max(1, int(np.char.str_len(v).max()) if len(v) else 1)
+                    col = fits.Column(name=name, format=f"{w}A", array=v)
+                else:
+                    raise TypeError(f"{name}: {ty}")
+            out_cols.append(col)
+            cards.append((desc or "", ucd))
+        hdu = fits.BinTableHDU.from_columns(out_cols, name=gh.get("EXTNAME") or "GALAH_DR4_GAIADR4")
+        for i, (desc, ucd) in enumerate(cards, start=1):
+            if desc:
+                hdu.header[f"TCOMM{i}"] = desc.encode("ascii", "replace").decode()  # long text -> CONTINUE cards, as GALAH's file
+            if ucd:
+                hdu.header[f"TUCD{i}"] = ucd
+        ff.parent.mkdir(parents=True, exist_ok=True)
+        hdu.writeto(ff, overwrite=True)
+    # read-back check
+    with fits.open(ff, memmap=True) as h:
+        d = h[1].data; hd = h[1].header
+        g = fits.open(galah_file, memmap=True)[1].data
+        for i, name in enumerate(t.column_names, start=1):
+            a = t[name].combine_chunks(); x = np.asarray(d[name])
+            nullv = hd.get(f"TNULL{i}")
+            if name in swapped_new:  # DR4 values: equal to the table, and not GALAH's DR3 values
+                ref = a.to_numpy(zero_copy_only=False).astype(x.dtype)
+                old = np.asarray(g[swapped_new[name]]).astype(x.dtype)
+                ok = np.array_equal(ref, x, equal_nan=True) and not np.array_equal(old, x, equal_nan=True)
+                assert hd.get(f"TCOMM{i}", "").startswith("Gaia DR4"), f"{name}: description is not DR4"
+            elif name in gcols:  # unchanged GALAH column: must equal GALAH's file exactly
+                ok = np.array_equal(x, np.asarray(g[name]), equal_nan=x.dtype.kind == "f")
+            elif pa.types.is_floating(a.type):
+                ref = a.to_numpy(zero_copy_only=False).astype(x.dtype)
+                ok = np.array_equal(ref, x, equal_nan=True)
+            elif pa.types.is_string(a.type):
+                ok = (np.char.rstrip(x.astype(str)) == np.array([v or "" for v in a.to_pylist()], dtype=str)).all()
+            elif pa.types.is_boolean(a.type) and a.null_count:
+                ref = np.where(a.is_null().to_numpy(zero_copy_only=False), -1, pc.fill_null(a, False).to_numpy(zero_copy_only=False))
+                ok = (ref == x).all()
+            else:
+                isn = a.is_null().to_numpy(zero_copy_only=False)
+                ok = (x[~isn] == a.to_numpy(zero_copy_only=False)[~isn] if a.null_count == 0 else
+                      pc.drop_null(a).to_numpy(zero_copy_only=False) == x[~isn]).all() and (not isn.any() or (x[isn] == nullv).all())
+            assert ok, f"FITS read-back differs: {name}"
+    print(f"wrote {ff} (read back: every column equal)")
 
 
 if __name__ == "__main__":
