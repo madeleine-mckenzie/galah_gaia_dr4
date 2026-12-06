@@ -80,6 +80,15 @@ Ticked items are done.
 - [ ] User's review of the FITS files (`output_fits/galah_dr4_gaia_dr4_dynamics_binarity.fits`,
       `galah_dr4_allstar_gaiadr4.fits`) for inconsistencies: findings go here.
 
+- [ ] **Parallax zero point.** GALAH allstar `parallax` = raw DR3 + 0.034 mas (median; Lindegren et al. 2021
+      correction, presumably: check the GALAH DR4 paper). Raw DR4 − raw DR3 = −0.038 mas (robust sigma 0.027),
+      a shift of ~2 combined sigma for typical GALAH stars (`reports/validation/dr3_vs_dr4.csv`). Decide:
+      (a) say so in the publication catalogue description of `parallax` (DR4, uncorrected) / README; (b) whether to
+      offer a DR4 zero-point-corrected parallax once ESA publishes a DR4 recipe (check the DR4 astrometry docs).
+      Also: `plx_bad` in the GALAH validation compares GALAH's corrected parallax with raw DR4.
+- [ ] G(DR4) − G(DR3) = +0.017 mag and BP-RP +0.007 mag (robust sigma 0.003 / 0.0015): a calibration difference
+      between the releases, not noise; mention when comparing to GALAH quantities derived from DR3 photometry.
+
 ## Housekeeping
 - [x] FITS copy of `galah_dr4_gaia_dr4_galah_validation` failed: the FITS job hit its 16 GB memory limit on it and
       was cancelled after 85 min (2026-12-05); every other FITS copy completed. Give `slurm/fits_copies.sh` more memory

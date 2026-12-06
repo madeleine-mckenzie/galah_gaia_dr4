@@ -109,12 +109,17 @@ stars that have rows in them: join those with "All from 1".
    April-2021 fields, offset by 7′–13′ by what looks like a precession to equinox J1984.0
    ([docs/galah_position_issue.md](docs/galah_position_issue.md)), plus 7 single stars. Use `ra_gaia_dr4` /
    `dec_gaia_dr4` (match table) or `ra` / `dec` in the dynamics table. `star_note` says what is wrong for each.
-13. **GALAH's G, BP-RP and parallax are Gaia DR3 values.** Where DR3 and DR4 parallaxes disagree, DR3 is usually the poor one
+13. **GALAH allstar's `parallax` is zero-point corrected.** It is raw Gaia DR3 + a median 0.034 mas (5–95%: 0.009–0.044),
+   consistent with the Lindegren et al. (2021) correction; GALAH's G, BP-RP and RUWE are raw DR3. Our DR4 parallaxes are
+   ESA's, uncorrected, so the publication catalogue's `parallax` (DR4) replaces a corrected value with an uncorrected one.
+   Raw DR4 − raw DR3 parallax is −0.038 mas (median; G +0.017 mag, BP-RP +0.007 mag):
+   [reports/validation/README.md](reports/validation/README.md#gaia-dr3-vs-gaia-dr4-g-bp-rp-ruwe-parallax).
+14. **GALAH's G, BP-RP and parallax are Gaia DR3 values.** Where DR3 and DR4 parallaxes disagree, DR3 is usually the poor one
    (DR3 RUWE > 1.4 for 99%). GALAH does not analyse hot stars (Teff > 8000 K).
-14. **`match_flags`** is a bitmask of `match_note`'s codes (bit list in [docs/schema.md](docs/schema.md) and the
+15. **`match_flags`** is a bitmask of `match_note`'s codes (bit list in [docs/schema.md](docs/schema.md) and the
    match sidecar `match_flags_bits`), e.g. `(match_flags & 2**2) != 0` selects `close_pair_brighter`. `star_note`
    carries the per-star detail in words (`code: text`, several joined by ` | `).
-15. Read the [DR4 known issues](https://www.cosmos.esa.int/web/gaia/dr4-known-issues) before using any table.
+16. Read the [DR4 known issues](https://www.cosmos.esa.int/web/gaia/dr4-known-issues) before using any table.
 
 **Reports**: TL;DR [reports/TLDR.md](reports/TLDR.md); GALAH validation [reports/validation/README.md](reports/validation/README.md);
 corrections [reports/xmatch/corrections.md](reports/xmatch/corrections.md); crossmatch validation [reports/xmatch/README.md](reports/xmatch/README.md); table summary

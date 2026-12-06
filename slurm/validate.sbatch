@@ -15,5 +15,8 @@ python -u scripts/validate_galah.py --products data/output --tag after --publish
 python -u scripts/validation_plots.py --tag after
 python -u scripts/binary_agreement.py --products data/output --validation after
 python -u scripts/fixes_report.py
+# raw Gaia DR3 values of the GALAH DR3 ids (one-off: they depend only on the GALAH input), then DR3 vs DR4
+test -f data/interim/galah/dr3_raw.parquet || python -u scripts/fetch_dr3_raw.py --procs 2
+python -u scripts/dr3_vs_dr4.py
 python -u scripts/validation_report.py
 python -u scripts/publication_catalogue.py   # galah_dr4_allstar_gaiadr4 (+ its FITS copy in output_fits/), from the dynamics table
