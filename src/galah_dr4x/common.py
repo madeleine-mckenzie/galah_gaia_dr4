@@ -164,3 +164,53 @@ def read_gaia_source_pd(path_, columns=None, esa_only=True):
         if columns is not None and "row_origin" not in columns:
             d = d.drop(columns="row_origin")
     return d
+
+
+def write_match_table(out, parquet_file, **meta):
+    """Write the per-star match table as Parquet and a FITS copy, each with a sidecar.
+
+    FITS: nullable ints -> int64 with -1 for null (masked for *source_id columns), null booleans -> False,
+    object columns -> str (empty for null).
+    """
+    import numpy as np
+    from astropy.table import Table
+    parquet_file = pathlib.Path(parquet_file)
+    out.to_parquet(parquet_file, index=False)
+    write_sidecar(parquet_file, **meta)
+    ft = out.copy()
+    for col in ft.columns:
+        if str(ft[col].dtype) == "Int64":
+            ft[col] = ft[col].fillna(-1).astype(np.int64)
+        elif str(ft[col].dtype) == "boolean":
+            ft[col] = ft[col].fillna(False).astype(bool)
+        elif ft[col].dtype == object or str(ft[col].dtype) == "string":
+            ft[col] = ft[col].fillna("").astype(str)
+    tab = Table.from_pandas(ft)
+    for col in [c for c in tab.colnames if c.endswith("source_id")]:
+        if tab[col].dtype.kind == "i":
+            tab[col] = np.ma.masked_equal(tab[col], -1)
+    ff = parquet_file.with_suffix(".fits")
+    tab.write(ff, overwrite=True)
+    write_sidecar(ff, **meta, note="FITS copy of the .parquet; masked/-1 for null ids; null booleans -> False")
+
+
+_TMASS_NAME = None
+
+
+def tmass_name_pos(names):
+    """(ra, dec) in degrees encoded in 2MASS designations hhmmssss+ddmmsss (J2000, truncated to 0.01 s / 0.1";
+    the data show it: the name positions agree with the GALAH ra/dec to median 0.13", see
+    scripts/check_tmass_positions.py). NaN for anything that is not a designation (e.g. 'Checked_No_2MASS')."""
+    import re
+    import numpy as np
+    global _TMASS_NAME
+    if _TMASS_NAME is None:
+        _TMASS_NAME = re.compile(r"^(\d\d)(\d\d)(\d\d)(\d\d)([+-])(\d\d)(\d\d)(\d\d)(\d)$")
+    out = np.full((len(names), 2), np.nan)
+    for i, t in enumerate(names):
+        m = _TMASS_NAME.match(str(t).strip())
+        if m:
+            h, mi, s, cs, sg, d, dm, ds, dds = m.groups()
+            dec = int(d) + int(dm) / 60 + (int(ds) + int(dds) / 10) / 3600
+            out[i] = 15 * (int(h) + int(mi) / 60 + (int(s) + int(cs) / 100) / 3600), (-dec if sg == "-" else dec)
+    return out[:, 0], out[:, 1]

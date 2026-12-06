@@ -3,7 +3,9 @@
 The first full crossmatch (2026-12-03) left 10 of 917,588 GALAH DR4 spectra unmatched. This note
 explains what each one is, which could be recovered, and how. Four were recovered by the pipeline and
 one (`06450285+0039450`) was identified by its G and BP-RP and is matched by hand (`match_method =
-"manual"`), with a blend flag: **5 remain unmatched**.
+"manual"`), with a blend flag. Since 2026-12-05 Aldebaran and Arcturus are matched to their DR4
+`bright_source_astrometry` entries (`match_method = "bright_source"`): **3 remain unmatched**, each with a vetted
+reason in `match_note` / `star_note` (config `position_match.star_notes`).
 
 Evidence: `reports/xmatch/unmatched_neighbours.md` (`scripts/diagnose_unmatched.py`: every DR4
 source within 5" of the DR3 and GALAH positions) and `reports/xmatch/unmatched_colour_check.md`
@@ -15,11 +17,11 @@ in the GALAH input file).
 | sobject_id | 2MASS id | what it is | Gaia DR4 | status |
 |---|---|---|---|---|
 | 210115002201239 | `VESTA` | solar reference spectrum (sunlight reflected by the asteroid Vesta), ra = dec = 0 | none | unmatched (by design) |
-| 141102003801353 | 04355524+1630331 | Aldebaran (α Tau, G ≈ 0) | 3313069967485704576 in `bright_source_astrometry` only | unmatched (see below) |
-| 150210005801171 | 14153968+1910558 | Arcturus (α Boo) | 1233966596884553472 in `bright_source_astrometry` only | unmatched (see below) |
+| 141102003801353 | 04355524+1630331 | Aldebaran (α Tau, G ≈ 0) | 3313069967485704576 in `bright_source_astrometry` only | **matched** (`bright_source`, position only) |
+| 150210005801171 | 14153968+1910558 | Arcturus (α Boo) | 1233966596884553472 in `bright_source_astrometry` only | **matched** (`bright_source`, position only) |
 | 140708001701306 | 14393592-6050069 | α Centauri | not in DR4 | unmatched |
 | 140117002101371 | 06450285+0039450 | wrong DR3 id; a 2.45" common-proper-motion pair near the fibre | **3125604523445696896** | **matched by hand** (`manual`), flagged `possible_blend` |
-| 140117002101037 | `Checked_No_2MASS` | same wrong DR3 id as above; nothing within 5" in DR3 or DR4 | none | unmatched |
+| 140117002101037 | `Checked_No_2MASS` | same wrong DR3 id as above; nothing within 10" in DR4; SNR 2.5 (sky) | none | unmatched (`no_source_at_position`) |
 | 210420000101353 | 12253408-6329518 | wrong GALAH position (April-2021 field), DR4 duplicate pair | 6053739674866973568 | **recovered** |
 | 210420003801233 | 15540376-2541434 | same | 6235630783894699648 | **recovered** |
 | 210421006401283 | 16034744-2217190 | same | 6243281082724052480 | **recovered** |
@@ -37,8 +39,10 @@ GALAH observed a handful of benchmark stars and a solar spectrum. None has a Gai
   and `matched_source_id = 0`. The bright-source entry is 4.0" from Aldebaran's 2MASS position and
   39.9" from Arcturus's. Both offsets are just the stars' own proper motion over 2000 → 2017.5, which
   cannot be corrected because DR4 gives no proper motion: Arcturus moves 2.3"/yr, so 17.5 yr × 2.3"/yr ≈ 40".
-  These are confident identifications, but they are not put in the match table: the match table points to
-  gaia_source / all_source entries, and these entries have no astrometry or photometry beyond a position.
+  These are confident identifications. Since 2026-12-05 they are in the match table with `match_method =
+  "bright_source"` and `match_note` `bright_source_position_only`; `tables/bright_source_astrometry.parquet` and the
+  `gaia_source` rows (`row_origin = bright_source_astrometry`) carry the position. There is no parallax, proper motion
+  or photometry in DR4 for them.
 - **α Centauri** is not in DR4 at all (the nearest bright-source entry is degrees away).
 
 ## 06450285+0039450 (sobject_id 140117002101371): Gaia DR3/DR4 3125604523445696896 (manual match)
@@ -96,3 +100,10 @@ column `pos_centre = "dr3"` marks them.
 The colour check confirms all four. In each case the file's G and BP-RP equal the DR3 photometry of the
 GALAH DR3 id exactly, and the DR4 duplicate-loser entry, which carries the photometry (the preferred entry
 has none), differs by ΔG −0.02 to −0.04 and ΔBP-RP −0.002 to −0.017. Those are the sample-wide offsets.
+
+## Field 140117 (2026-12-05)
+
+All spectra of field 140117 carry the same placeholder DR3 id (4762794963745841536), so they are matched by position.
+`06222631+0431234` (140117002601219) is matched to the only DR4 source at its 2MASS position (0.09"; G 21.47,
+no astrometry). The GALAH file's G = 20.02 / BP-RP = 2.05 are those of DR4 3125489727561580416, 4.8" away; Ks = 12.98
+implies a very red object, and GALAH has no results for it (SNR 3). `star_note` code `galah_photometry_from_neighbour`.

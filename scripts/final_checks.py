@@ -35,13 +35,65 @@ def main():
           and pq.read_schema(mf).field("gaiadr3_source_id").type == pa.int64())
     vc = m.match_method.value_counts().to_dict()
     matched = m.gaiadr4_source_id.notna()
-    check("match: methods add up", vc.get("dr3_neighbourhood", 0) + vc.get("position", 0) + vc.get("manual", 0) == matched.sum()
-          and vc.get("none", 0) == (~matched).sum(), str(vc))
+    check("match: methods add up", vc.get("dr3_neighbourhood", 0) + vc.get("position", 0) + vc.get("manual", 0)
+          + vc.get("dr4_duplicate_pair", 0) + vc.get("bright_source", 0) == matched.sum() and vc.get("none", 0) == (~matched).sum(), str(vc))
+    cf = out / "galah_dr4_gaia_dr4_match_corrections.parquet"
+    cor = read_parquet_pd(cf)
+    rem = cor[cor.correction == "dr4_duplicate_pair_rematch"].set_index("sobject_id")
+    mi = m.set_index("sobject_id")
+    check("corrections: every rematch applied (new id, method, loser recorded, old id kept as id candidate)",
+          len(rem) == vc.get("dr4_duplicate_pair", 0)
+          and (mi.loc[rem.index, "gaiadr4_source_id"] == rem.new_gaiadr4_source_id).all()
+          and (mi.loc[rem.index, "match_method"] == "dr4_duplicate_pair").all()
+          and (mi.loc[rem.index, "dr4_duplicate_loser_source_id"] == rem.duplicate_loser_source_id).all()
+          and (mi.loc[rem.index, "id_candidate_dr4_source_id"] == rem.old_gaiadr4_source_id).all(), f"{len(rem)} rematches")
+    gl = cor[cor.correction == "g_from_duplicate_loser"].set_index("sobject_id")
+    check("corrections: loser-G stars keep their counterpart",
+          (mi.loc[gl.index, "gaiadr4_source_id"] == gl.old_gaiadr4_source_id).all()
+          and (mi.loc[gl.index, "dr4_duplicate_loser_source_id"] == gl.duplicate_loser_source_id).all(), f"{len(gl)} stars")
+    check("corrections: match table column 'correction' agrees with the corrections table",
+          mi.correction.value_counts().to_dict() == {k: v for k, v in cor.correction.value_counts().to_dict().items()
+                                                       if not k.startswith("unchanged")})
+    dfile = out / "galah_dr4_gaia_dr4_dynamics_binarity.parquet"
+    dsch = pq.read_schema(dfile)
+    flags = ["rv_assumed_sb2", "radial_velocity_single_is_valid", "has_systemic_rv", "nss_adopted_in_gaia_source", "possible_blend",
+             "dr4_duplicate_pair"]
+    check("dynamics: flag columns are boolean, not strings", all(dsch.field(c).type == pa.bool_() for c in flags),
+          ", ".join(f"{c}:{dsch.field(c).type}" for c in flags))
+    dv = read_parquet_pd(dfile, ["rv_source", "radial_velocity_single_is_valid"])
+    check("dynamics: RVs filled from radial_velocity_single are all valid",
+          dv.loc[dv.rv_source == "all_source_rvs.radial_velocity_single", "radial_velocity_single_is_valid"].fillna(False).all())
+    check("corrections: written from the same commit as the match table", side(cf)["git"]["commit"] == ms["git"]["commit"])
     check("match: every unmatched star has a reason", (m.loc[~matched, "unmatched_reason"].fillna("") != "").all())
     check("match: written from a clean commit", ms["git"]["dirty"] is False, ms["git"]["commit"][:7])
     man = {int(d["sobject_id"]): int(d["gaiadr4_source_id"]) for d in cfg["position_match"].get("manual") or []}
     mm_ = m[m.match_method == "manual"].set_index("sobject_id").gaiadr4_source_id
     check("match: manual matches as configured", {k: int(v) for k, v in mm_.items()} == man, str(man))
+    brs = {int(d["sobject_id"]): int(d["gaiadr4_source_id"]) for d in cfg["position_match"].get("bright_source") or []}
+    bm_ = m[m.match_method == "bright_source"].set_index("sobject_id")
+    check("match: bright_source matches as configured, position-only, not low_confidence",
+          {k: int(v) for k, v in bm_.gaiadr4_source_id.items()} == brs and (bm_.dr4_astrometry_origin == "bright_source_astrometry").all()
+          and not bm_.low_confidence.any() and bm_.dr4_ra.notna().all(), str(brs))
+    vf = out / "galah_dr4_gaia_dr4_galah_validation.parquet"
+    check("validation: published GALAH validation table, one row per spectrum, from this match table",
+          vf.exists() and pq.read_metadata(vf).num_rows == len(m) and side(vf)["git"]["commit"] == ms["git"]["commit"])
+    st = m.match_status.value_counts().to_dict()
+    check("match: match_status on every row, consistent with match_method",
+          m.match_status.isin(["matched", "matched_with_caveat", "unmatched"]).all()
+          and ((m.match_status == "unmatched") == m.gaiadr4_source_id.isna()).all(), str(st))
+    um = m[m.match_status == "unmatched"]
+    notes = {int(d["sobject_id"]) for d in cfg["position_match"].get("star_notes") or []}
+    check("match: every unmatched star has a vetted per-star reason (star_notes)",
+          set(um.sobject_id) <= notes and um.star_note.notna().all() and (um.match_note != "").all(),
+          "; ".join(f"{r.sobject_id}={r.match_note}" for r in um.itertuples()))
+    check("match: caveat rows have a caveat code, matched rows none",
+          m.loc[m.match_status == "matched_with_caveat", "match_note"].str.contains(
+              "low_confidence|dr4_shared|close_pair|fainter_no_alternative|bright_source_position_only|manual|per_star_note").all()
+          and not m.loc[m.match_status == "matched", "match_note"].str.contains(
+              "low_confidence|dr4_shared|close_pair|fainter_no_alternative|bright_source_position_only|manual|per_star_note").any())
+    nid = m.match_method != "dr3_neighbourhood"
+    check("match: Dr3Neighbourhood columns null unless id-matched",
+          m.loc[nid, ["best_is_probable_match", "match_angular_distance_mas", "match_magnitude_difference"]].isna().all().all())
     fits = out / "galah_dr4_gaia_dr4_match.fits"
     if fits.exists():
         from astropy.io import fits as F
@@ -53,7 +105,8 @@ def main():
     star_id = m.loc[matched].set_index("sobject_id").gaiadr4_source_id.astype(np.int64)
 
     files = sorted(tdir.glob("*.parquet"))
-    n_exp = 46 - len(cfg["tables"].get("dropped", {}))  # 46 tables with GALAH rows, minus the dropped ones
+    # 46 tables with GALAH rows, plus bright_source_astrometry when bright_source matches exist (2026-12-05), minus the dropped ones
+    n_exp = 46 + bool(cfg["position_match"].get("bright_source")) - len(cfg["tables"].get("dropped", {}))
     check(f"tables: {n_exp} files, none of the dropped ones", len(files) == n_exp
           and not {f.stem for f in files} & set(cfg["tables"].get("dropped", {})), str(len(files)))
     commits = set()
@@ -112,10 +165,11 @@ def main():
     gfull = read_parquet_pd(tdir / "gaia_source.parquet", columns=["sobject_id", "gaiadr4_source_id", "row_origin",
                             "dr4_duplicate_source_id", "parallax", "phot_g_mean_mag"]).set_index("sobject_id")
     oc = gfull.row_origin.value_counts().to_dict()
-    n_dup = int((matched & (in_gs.reindex(m.index) == False)).sum())  # noqa: E712
+    isb = (m.match_method == "bright_source")
+    n_dup = int((matched & (in_gs.reindex(m.index) == False) & ~isb).sum())  # noqa: E712
     check("gaia_source: one row per GALAH spectrum; row_origin counts add up",
           len(gfull) == len(m) and gfull.index.is_unique and oc.get("gaia_source") == len(gs_expected)
-          and oc.get("all_source: DR4 duplicate pair") == n_dup and oc.get("no DR4 counterpart") == (~matched).sum(), str(oc))
+          and oc.get("all_source: DR4 duplicate pair") == n_dup and oc.get("bright_source_astrometry", 0) == int(isb.sum()) and oc.get("no DR4 counterpart") == (~matched).sum(), str(oc))
     fa = gfull[gfull.row_origin == "all_source: DR4 duplicate pair"]
     asx = read_parquet_pd(tdir / "all_source_astrometry.parquet", columns=["sobject_id", "parallax"]).set_index("sobject_id")
     mi = m.set_index("sobject_id")
@@ -129,12 +183,12 @@ def main():
                           atol=1e-5, equal_nan=True), f"{len(fa)} rows, {int(hasdup.sum())} with a duplicate entry")
     a = set(read_parquet_pd(tdir / "all_source_astrometry.parquet", columns=["sobject_id"]).sobject_id)
     special = set()
-    for t in ["gaia_source_environment", "crowded_field_source"]:
+    for t in ["gaia_source_environment", "crowded_field_source", "bright_source_astrometry"]:
         if (tdir / f"{t}.parquet").exists():
             special |= set(read_parquet_pd(tdir / f"{t}.parquet", columns=["sobject_id"]).sobject_id)
     allm = set(m.loc[matched, "sobject_id"])
     special |= set(cfg["tables"].get("dropped_only_in_cf_or_sea", [])) - a
-    check("every matched star is in all_source or a SEA/crowded-field table",
+    check("every matched star is in all_source or a SEA/crowded-field/bright-source table",
           (a | special) >= allm and not (a & special), f"all_source {len(a):,}, SEA/CF only {len(special):,}")
 
     v = read_parquet_pd(tdir / "vari_classifier_result.parquet", columns=["sobject_id", "is_primary"])

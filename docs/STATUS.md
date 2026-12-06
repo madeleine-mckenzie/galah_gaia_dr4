@@ -1,35 +1,36 @@
-# Status (2026-12-04, early morning)
+# Status (2026-12-05, production release on branch xmatch-plume-rv-fixes)
 
 Read `/etc/agents/AGENTS.md` (and the topic files it names) at the start of every session on Sherlock,
 including after resuming from a summary.
 
-## State: products complete and validated
-- Products in `data/output/` ($SCRATCH) and a copy in **`~/galah_gaia_dr4_output/`** (4.7 GB, not purged,
-  with README, docs, reports and `SHA256SUMS`, all checksums verified 2026-12-04).
-  Download: `rsync -avP mm104@dtn.sherlock.stanford.edu:/home/users/mm104/galah_gaia_dr4_output/ ./galah_gaia_dr4_output/`
-- Dynamics + binarity table `galah_dr4_gaia_dr4_dynamics_binarity` (Parquet + FITS), 2026-12-04.
-- `tables/gaia_source` filled to one row per GALAH spectrum (`scripts/gaia_source_fill.py`, `row_origin`); dynamics
-  table flags `dr4_duplicate_pair`. Pipeline readers use ESA rows via `common.read_gaia_source_pd`.
-- `scripts/final_checks.py`: **72/72 checks passed** (logs/fill-*.out) (2026-12-04, logs/drop_tables-*.out; fewer checks than before
-  because there are 5 fewer tables).
-- FITS copies of every product: `$SCRATCH/galah_gaia_dr4/output_fits/` (6.9 GB, 41 tables, own SHA256SUMS; not in $HOME,
-  which has no room). Download: `rsync -avP mm104@dtn.sherlock.stanford.edu:/scratch/users/mm104/galah_gaia_dr4/output_fits/ ./galah_gaia_dr4_fits/`
-- 2026-12-04: TOPCAT failed on `tables/*.parquet` (ArrayIndexOutOfBoundsException): the embedded VOTable header
-  from the mirror did not list our added columns. Fixed in place (`scripts/fix_table_metadata.py`, data checked
-  unchanged) and in tables_assemble/tables_flags; final_checks now tests it.
-- Match: 917,583 of 917,588 (917,179 Dr3Neighbourhood, 403 position, 1 manual), 5 unmatched
-  (`docs/unmatched_stars.md`).
-- 41 DR4 tables in `tables/` (5 more built but not shipped: config `tables.dropped`, `docs/dropped_tables.md`);
-  flags `adopted_in_gaia_source`, `is_primary`; counts table.
-- Neighbours / blends: 31,523 `possible_blend` stars; 620,124 star-neighbour pairs within 5".
-- Reports: `reports/xmatch/`, `reports/tables/`, `reports/multiplicity/`. Guides: README TL;DR,
-  `docs/dr4_tables.md`. All pushed to GitHub (user approved pushes after validation, 2026-12-03).
+## State: production run complete, checked and delivered (2026-12-05)
+- Summary for users: `reports/TLDR.md`. Every column: `docs/schema.md` (and README "Table schema").
+- Goal (user): publish on the GALAH webpage as the updated catalogue; every star matched or with a vetted reason.
+  User signs off alone.
+- Match: 917,585 of 917,588 (916,979 Dr3Neighbourhood, 401 position, 202 dr4_duplicate_pair, 2 bright_source,
+  1 manual); 3 unmatched with vetted reasons (Vesta, α Cen, Checked_No_2MASS). `match_status`: 915,784 matched,
+  1,801 matched_with_caveat, 3 unmatched. No shared counterparts.
+- Corrections (step 3d, `xmatch_corrections.py`): 1,331 examined, 202 rematched, 384 loser G recorded, 301 close
+  pairs, 444 no alternative; `galah_dr4_gaia_dr4_match_corrections`.
+- RV fill: only valid `radial_velocity_single` (564); the 19,289 earlier fills were all invalid.
+- GALAH validation (allstar/allspec 240705 in `data/raw/galah/`): published `galah_dr4_gaia_dr4_galah_validation`;
+  53 mismatch candidates, all examined in the mirror and explained (`reports/validation/`, `reports/TLDR.md`).
+- `scripts/final_checks.py`: **85/85 passed**. Products copied to `~/galah_gaia_dr4_output/`; FITS copies in
+  `$SCRATCH/galah_gaia_dr4/output_fits/` (`slurm/fits_copies.sh`).
+- 42 DR4 tables in `tables/` (`bright_source_astrometry` is new: 2 rows).
+- Neighbours / blends: 31,520 `possible_blend` stars.
+- Backup of the pre-fix products: `data/interim/xmatch/prev_match_b951ac1/`.
 
 ## Pipeline (order; all job scripts in slurm/)
-1. `xmatch_prep.py` → `xmatch_regions.sbatch` (Dr3Neighbourhood scan) → `xmatch_combine.py` (dev, ~5 min)
+Everything after the region scans: `bash slurm/production.sh` (login node; submits the chain below with afterok
+dependencies and --kill-on-invalid-dep; commit first). ~1.5 h end to end.
+1. `xmatch_regions.sbatch` (Dr3Neighbourhood scan; only if the DR3 ids change) → `combine_corrections.sbatch`
+   (xmatch_prep, xmatch_combine, xmatch_corrections; ~6 min)
 2. `tables_extract.sbatch` (array 0-59, ~13 min each) → `tables_assemble.sbatch`
 3. `neighbours.sbatch` (array 0-19, < 3 min each; needs only the match table)
-4. `finalize.sbatch` (flags, neighbours/blends, reports) → `deliver.sbatch` (final checks, copy to ~)
+4. `finalize.sbatch` (flags, neighbours/blends, reports) → `validate.sbatch` (GALAH validation, published table,
+   reports) → `deliver.sbatch` (final checks, copy to ~) → `fits_copies.sh`
+   Then `python scripts/schema_doc.py` (docs/schema.md + README schema) and commit.
 5. `multiplicity_report.py` (dev, ~2 min)
 If only a few stars change, rerun only the extraction tasks whose regions hold them (see the region→task
 mapping in tables_extract.py: task = index of region in the sorted union of labels, mod n_tasks).
@@ -45,6 +46,11 @@ mapping in tables_extract.py: task = index of region in the sorted union of labe
 - CLAUDE.md "Goals" section is still a TODO for the user.
 
 ## Done (history)
+0. 2026-12-05 fixes (user brief): faint-counterpart plume (DR4 duplicate pairs at the DR3 position), invalid RV
+   fill, possible_blend nulls (SEA components), README notes on BP-RP and DR3 RUWE for blends; GALAH allstar/allspec
+   validation; 2MASS-designation arbitration (2 G~6-7 stars had wrong GALAH positions); bright_source matches;
+   match_status / match_note / star_note; close pairs (0.2-0.4", unresolved by DR3 and the fibre) kept at the
+   DR3-position component with dr4_close_companion_source_id.
 1. Mirror inventory: 50 DR4 tables used (`docs/mirror_inventory.json`); the external best-neighbour tables
    and the `nss_*_supp` tables are not in the mirror.
 2. GALAH input checks (`docs/galah_input_checks.md`). Input: `galah_dr4_allstar_240705.fits` from the GALAH
@@ -87,4 +93,8 @@ mapping in tables_extract.py: task = index of region in the sorted union of labe
   don't hand-edit that file.
 - Small jobs (combine, reports, diagnostics) fit on `dev` via `srun` (no sbatch on dev); arrays go to
   kipac,hns.
+- Nullable string columns: `s != "x"` is NA for NA rows and a boolean mask drops them silently. Compare on a
+  non-null column or fillna first.
+- Adding a stage that writes outputs: final_checks compares the commits recorded by products, so don't commit
+  between the stages of one production run.
 - Node.js for the dataviz palette validator: `module load devel nodejs/24.13.0`.

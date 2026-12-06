@@ -17,6 +17,6 @@ dest="$HOME/galah_gaia_dr4_output"
 mkdir -p "$dest"
 rsync -a "$(readlink -f data)/output/" "$dest/"
 cp -p README.md "$dest/README.md"
-mkdir -p "$dest/reports" && rsync -a reports/ "$dest/reports/"
+mkdir -p "$dest/reports" "$dest/docs" && rsync -a reports/ "$dest/reports/" && rsync -a --exclude mirror_inventory.json docs/ "$dest/docs/"
 ( cd "$dest" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS )
 du -sh "$dest"

@@ -51,7 +51,14 @@ def main():
 
     summary = []
     for n in names:
-        parts = sorted((idir / n).glob("part_*.parquet")) if (idir / n).is_dir() else []
+        # only the parts this run's tasks wrote (task sidecar "written"): a table that has no rows in a task this time
+        # keeps an older part_<task> from an earlier run on disk, which must not be read (2026-12-05: 49 stale
+        # gaia_source_environment parts after the match corrections)
+        parts = [idir / n / f"part_{m['task']:03d}.parquet" for m in task_meta if not m.get("max_regions") and n in m.get("written", {})]
+        assert all(p.exists() for p in parts), f"{n}: a part listed in a task sidecar is missing"
+        on_disk = set((idir / n).glob("part_*.parquet")) if (idir / n).is_dir() else set()
+        if on_disk - set(parts):
+            print(f"{n}: ignoring {len(on_disk - set(parts))} part file(s) not written by this run", flush=True)
         cols = [c for c, _ in inv[n]["columns"]]
         listcols = [c for c, ty in inv[n]["columns"] if ty.startswith(("list", "large_list", "struct"))]
         if not parts:

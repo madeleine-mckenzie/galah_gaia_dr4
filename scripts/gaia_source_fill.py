@@ -6,10 +6,12 @@ pairs, reports/xmatch/no_candidate.md) that are only in all_source. For them thi
   - astrometry, RUWE, IPD and other all_source_astrometry columns of the preferred entry (= gaiadr4_source_id);
   - all_source_photometry and all_source_rvs columns of the duplicate entry, which carries them (the preferred
     entry has none), read from the DR4 mirror; the preferred entry's values if it has no duplicate;
-    radial_velocity / radial_velocity_error <- radial_velocity_single / _error;
+    radial_velocity / radial_velocity_error <- radial_velocity_single / _error when radial_velocity_single_is_valid;
   - all_source_flags columns of the preferred entry;
   only columns with the same name in gaia_source are filled; the rest stay null.
-The 5 GALAH spectra without a DR4 counterpart get a row with only sobject_id.
+Counterparts in Bright_stars/BrightSourceAstrometry (match_method bright_source: Aldebaran, Arcturus) get a row
+with the bright_source_astrometry columns of the same name (position, ref_epoch; that table has no photometry).
+The GALAH spectra without a DR4 counterpart get a row with only sobject_id.
 Added columns: row_origin, dr4_duplicate_source_id, photometry_source_id (descriptions in common.ADDED_COLUMNS).
 Idempotent: earlier filled rows are removed first.
 
@@ -25,6 +27,7 @@ from galah_dr4x import dr4_mirror  # noqa: E402
 
 NEW = ["row_origin", "dr4_duplicate_source_id", "photometry_source_id"]
 ORIGIN_GS, ORIGIN_AS, ORIGIN_NONE = "gaia_source", "all_source: DR4 duplicate pair", "no DR4 counterpart"
+ORIGIN_BRIGHT = "bright_source_astrometry"
 
 
 def main():
@@ -39,13 +42,15 @@ def main():
     esa_md = gs.schema.metadata
     n_esa = gs.num_rows
     m = read_parquet_pd(out / "galah_dr4_gaia_dr4_match.parquet",
-                        columns=["sobject_id", "gaiadr4_source_id", "dr4_in_gaia_source", "dr4_duplicate_loser_source_id",
-                                 "dr4_duplicate_loser_phot_g_mean_mag"])
+                        columns=["sobject_id", "gaiadr4_source_id", "match_method", "dr4_in_gaia_source",
+                                 "dr4_duplicate_loser_source_id", "dr4_duplicate_loser_phot_g_mean_mag"])
     in_gs = set(gs["sobject_id"].to_pylist())
-    add = m[m.gaiadr4_source_id.notna() & ~m.sobject_id.isin(in_gs)].copy()
+    isb = (m.match_method == "bright_source").to_numpy(bool)
+    add = m[m.gaiadr4_source_id.notna() & ~m.sobject_id.isin(in_gs) & ~isb].copy()
+    brt = m[isb].copy()
     none = m[m.gaiadr4_source_id.isna()].copy()
-    assert len(add) == (m.dr4_in_gaia_source == False).sum(), "matched-but-not-in-gaia_source count mismatch"  # noqa: E712
-    print(f"ESA rows {n_esa:,}; adding {len(add)} duplicate-pair rows and {len(none)} blank rows")
+    assert len(add) + len(brt) == (m.dr4_in_gaia_source == False).sum(), "matched-but-not-in-gaia_source count mismatch"  # noqa: E712
+    print(f"ESA rows {n_esa:,}; adding {len(add)} duplicate-pair rows, {len(brt)} bright-source rows and {len(none)} blank rows")
 
     cols = gs.column_names
     rows = pd.DataFrame({c: pd.Series([None] * len(add), dtype=object) for c in cols})
@@ -89,8 +94,12 @@ def main():
         d = d.reindex(phot_id.to_numpy())
         d["sobject_id"] = add.sobject_id.to_numpy()
         if tname == "all_source_rvs":
-            d["radial_velocity"] = d.get("radial_velocity_single")
-            d["radial_velocity_error"] = d.get("radial_velocity_single_error")
+            # only valid single RVs (radial_velocity_single_is_valid); invalid ones reach +-1000 km/s
+            ok = d["radial_velocity_single_is_valid"].astype("boolean").fillna(False).to_numpy(bool)
+            d["radial_velocity"] = d["radial_velocity_single"].where(ok)
+            d["radial_velocity_error"] = d["radial_velocity_single_error"].where(ok)
+            print(f"all_source_rvs: {int((~ok & d.radial_velocity_single.notna().to_numpy()).sum())} invalid "
+                  "radial_velocity_single not copied to radial_velocity")
         fill(d.drop(columns=[c for c in ["solution_id", "designation"] if c in d.columns]).reset_index(drop=True),
              f"{tname} (duplicate entry, mirror)")
         print(f"{tname}: {d.index.notna().sum()} of {len(add)} duplicate/preferred entries found")
@@ -106,6 +115,23 @@ def main():
     blank = pd.DataFrame({c: pd.Series([None] * len(none), dtype=object) for c in cols + NEW})
     blank["sobject_id"] = none.sobject_id.to_numpy()
     blank["row_origin"] = ORIGIN_NONE
+    if len(brt):
+        import pyarrow.dataset as pds
+        bt = pds.dataset(str(root / dr4_mirror.TABLES["BrightSourceAstrometry"] / "data"), format="parquet").to_table() \
+            .to_pandas(types_mapper={pa.int64(): pd.Int64Dtype()}.get).drop_duplicates("source_id").set_index("source_id")
+        bt = bt.reindex(brt.gaiadr4_source_id.astype(np.int64).to_numpy())
+        assert bt.ra.notna().all(), "bright_source counterpart missing from bright_source_astrometry"
+        b = pd.DataFrame({c: pd.Series([None] * len(brt), dtype=object) for c in cols + NEW})
+        for c in bt.columns:
+            if c in cols and c not in ("source_id", "solution_id", "designation"):
+                b[c] = pd.Series(list(bt[c]), dtype=object).where(bt[c].notna().to_numpy(), None).to_numpy()
+                filled_from.setdefault(c, "bright_source_astrometry (mirror)")
+        b["sobject_id"] = brt.sobject_id.to_numpy()
+        b["gaiadr4_source_id"] = [int(x) for x in brt.gaiadr4_source_id]
+        b["source_id"] = [int(x) for x in brt.gaiadr4_source_id]
+        b["galah_role"] = "source"
+        b["row_origin"] = ORIGIN_BRIGHT
+        blank = pd.concat([b, blank], ignore_index=True)
 
     # assemble: ESA rows + new rows, schema = gaia_source + NEW after galah_role
     lead = ["sobject_id", "gaiadr4_source_id", "galah_role"]
@@ -141,14 +167,14 @@ def main():
     side["esa_rows"] = n_esa
     side["filled_rows"] = {
         "what": "one row per GALAH spectrum: ESA rows plus rows for counterparts only in all_source (DR4 duplicate "
-                "pairs) and blank rows for unmatched spectra; row_origin says which",
-        "counts": {ORIGIN_GS: n_esa, ORIGIN_AS: len(add), ORIGIN_NONE: len(none)},
+                "pairs), position-only rows for bright_source counterparts and blank rows for unmatched spectra; row_origin says which",
+        "counts": {ORIGIN_GS: n_esa, ORIGIN_AS: len(add), ORIGIN_BRIGHT: len(brt), ORIGIN_NONE: len(none)},
         "columns_filled_from": filled_from, "mirror_regions_read": regions_read,
         "rule": __doc__.split("For them this script adds a row:")[1].split("Added columns")[0].strip(),
         "script": sys.argv[0], "git": git_state(), "slurm_job_id": os.environ.get("SLURM_JOB_ID"),
         "utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
     side_f.write_text(json.dumps(side, indent=1, default=str))
-    print(f"wrote {f}: {res.num_rows:,} rows ({n_esa:,} ESA, {len(add)} all_source, {len(none)} blank); "
+    print(f"wrote {f}: {res.num_rows:,} rows ({n_esa:,} ESA, {len(add)} all_source, {len(brt)} bright_source, {len(none)} blank); "
           f"{len(filled_from)} columns filled for the all_source rows")
 
 

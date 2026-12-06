@@ -1,0 +1,72 @@
+# Open items before the publication release (2026-12-05)
+
+The products in `data/output/` come from the production run of 2026-12-05 (commit 1da965a/073702d; final checks 85/85).
+They are **under review**: the items below are decided-but-not-yet-applied, need checking, or need a decision.
+Ticked items are done.
+
+## Decided, to apply in the next (single) rerun
+- [ ] **301 close pairs** (`match_note` `close_pair`): link the spectrum to the **brighter DR4 component** (the one that
+      dominates the fibre's light) instead of the component at the DR3 position. The other stays in
+      `dr4_close_companion_source_id`.
+      - Evidence (`scripts/explore/explore_bright_neighbour.py`, `check_close_pairs.py`): separation 0.17–0.37";
+        brightness difference 0–0.84 mag (median 0.48); the fainter component gives 32–50% of the light.
+      - They are bound pairs, not projections: ~2 chance alignments expected over all 301, 266 are in DR4
+        `nss_resolved_pair`, and 79% have pm differences < 2 mas/yr.
+      - For the 28 pairs within 0.1 mag, "brighter" is within the noise.
+- [ ] **Publication catalogue** `galah_dr4_allstar_gaiadr4` (`scripts/publication_catalogue.py`): add it to the chain
+      (after `dynamics_binarity`), to `final_checks.py` (the checks in `scripts/explore/check_publication.py`),
+      to `config/schema.yaml` / `docs/schema.md`, to the FITS copies and to the delivery.
+      - It is built and verified by hand: 917,588 x 285, and the 177 unchanged GALAH columns are bit-identical to
+        allstar.
+      - It contains no match diagnostics; the match table with `match_status` is the companion table.
+- [ ] **README / TLDR caveat on DR4 duplicate entries (384 stars, correction `g_from_duplicate_loser`).** Gaia DR4
+      published each of these stars twice, at the same position.
+      - ESA's preferred entry (the one in `gaia_source`, our `gaiadr4_source_id`) has photometry from a median 33 G
+        transits and is biased ~0.7 mag faint. The duplicate entry has 470 transits and agrees with GALAH/DR3 G to
+        0.02 mag.
+      - The publication catalogue takes G / BP-RP from the duplicate entry (`photometry_source_id_gaia_dr4`). Where
+        the counterpart has no RV, it also takes the duplicate entry's valid `radial_velocity_single` (224 stars,
+        `rv_source`).
+      - The user accepted this on condition that it is stated explicitly.
+- [ ] Precision: full precision for testing now; **float32** for the publication catalogue later (user).
+
+## To check
+- [ ] **ESA guidance on duplicate entries.** We found no ESA statement on whose photometry to use; check the DR4
+      photometry documentation and the known-issues page. ESA's own `gaia_source` rows for these 384 carry the poor
+      photometry: possibly worth reporting to ESA.
+- [ ] **Which GALAH allstar quantities were computed from Gaia DR3 inputs.** We assumed `logg`, `e_logg`, `mass`,
+      `age`, `lbol`, `r_med`, `r_lo`, `r_hi` (parallax-based distance and luminosity; Buder et al. 2024), and the
+      publication catalogue labels them so. Also check `bc_ks`, `a_ks` and `ebv`. They are kept as GALAH published
+      them, not recomputed with DR4.
+- [ ] **Dynamics table vs publication catalogue for the 384 duplicate-entry stars.**
+      - The dynamics table keeps ESA's `gaia_source` G and RV for the counterpart; the publication catalogue uses the
+        duplicate entry's.
+      - Decide whether the dynamics table should follow (consistency), or say so in its description.
+- [ ] 1 position match with no DR4 photometry at all (160724003501344, `23140010-7837293`, low_confidence): fine to
+      leave?
+- [ ] Cite the 2MASS designation convention (J2000, truncated) used for the 2MASS arbitration
+      (`scripts/check_tmass_positions.py`, `common.tmass_name_pos`): currently justified from the data only.
+- [ ] Thresholds that are our choices, not a paper's: `low_confidence` (0.3 mag, 100 mas), corrections
+      (`examine_min_dg` 0.3, `rematch_min_dg` 0.753), blend flag (10% within 3"), GALAH validation thresholds
+      (`config/galah_validation.yaml`).
+- [ ] Per-star notes (`config/xmatch.yaml` `position_match.star_notes`, 8 stars) and the 2 bright-source matches:
+      read the evidence text.
+- [ ] User's review of the FITS files (`output_fits/galah_dr4_gaia_dr4_dynamics_binarity.fits`,
+      `galah_dr4_allstar_gaiadr4.fits`) for inconsistencies: findings go here.
+
+## Housekeeping
+- [ ] Long-term home for the release: Oak project folder (path from the user). `$HOME` is at 11.3 / 15 GB;
+      `$SCRATCH` is purged after 90 days.
+- [ ] After the rerun: regenerate `docs/schema.md` (`scripts/schema_doc.py`), refresh `reports/TLDR.md` numbers,
+      update `docs/STATUS.md`, deliver and run `final_checks`, rebuild the FITS copies.
+- [x] Scratch cleanup of test outputs and the superseded backup `prev_match_bb4f1d4` (2026-12-05, by the user).
+
+## Where to look when reviewing
+- `reports/TLDR.md`: one-page summary.
+- `reports/validation/README.md`, `mismatch_candidates.csv`, `binaries.md`: GALAH-based checks.
+- `reports/xmatch/corrections.md`: the plume fix, before/after.
+- `reports/multiplicity/rv_fill.md`: invalid RV fill.
+- `docs/unmatched_stars.md`: the 3 unmatched stars, the bright stars, field 140117.
+- `docs/schema.md`: every column.
+- `scripts/final_checks.py`: what is checked automatically.
+- `config/xmatch.yaml`: every rule and threshold, with comments.
