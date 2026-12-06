@@ -83,7 +83,7 @@ Ticked items are done.
 ## Housekeeping
 - [x] FITS copy of `galah_dr4_gaia_dr4_galah_validation` failed: the FITS job hit its 16 GB memory limit on it and
       was cancelled after 85 min (2026-12-05); every other FITS copy completed. Give `slurm/fits_copies.sh` more memory
-      (the publication catalogue converted in 3 min with 24 GB). **Done:** 48 GB, 3 h.
+      (the publication catalogue converted in 3 min with 24 GB). **Done:** the real cause was `spec_sobject_ids` (up to 3,295 chars) built as numpy unicode (12 GB); now bytes, 2 min.
 - [ ] Long-term home for the release: Oak project folder (path from the user). `$HOME` is at 11.3 / 15 GB;
       `$SCRATCH` is purged after 90 days.
 - [ ] After the rerun: regenerate `docs/schema.md` (`scripts/schema_doc.py`), refresh `reports/TLDR.md` numbers,

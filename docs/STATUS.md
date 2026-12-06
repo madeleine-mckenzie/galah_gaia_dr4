@@ -16,7 +16,8 @@ including after resuming from a summary.
   (893,355 gaia_source + 893 duplicate entry). `position_bad` 7,414.
 - GALAH validation: 45 mismatch candidates (all among the 53 examined before; 8 close pairs dropped out).
 - `scripts/final_checks.py`: **99/99 passed** (deliver job 54872699). Products copied to `~/galah_gaia_dr4_output/`;
-  FITS copies in `$SCRATCH/galah_gaia_dr4/output_fits/` (fits job 54872700).
+  FITS copies of all 8 products + 42 tables in `$SCRATCH/galah_gaia_dr4/output_fits/` (13 GB; fits job 54872700,
+  validation table redone in 54902981 after the bytes fix in `tables_to_fits.py`; publication FITS check 5/5 PASS).
 - Publication catalogue `galah_dr4_allstar_gaiadr4` (917,588 x 284) now built by `validate.sbatch`.
 - 42 DR4 tables in `tables/`; 31,522 `possible_blend` stars.
 - Backup of the pre-fix products: `data/interim/xmatch/prev_match_b951ac1/`. Test output of this session:
@@ -110,4 +111,6 @@ mapping in tables_extract.py: task = index of region in the sorted union of labe
   non-null column or fillna first.
 - Adding a stage that writes outputs: final_checks compares the commits recorded by products, so don't commit
   between the stages of one production run.
+- FITS string columns: build them as bytes, not numpy unicode (4 bytes/char): a 3,295-char column of 917k rows
+  is 12 GB as unicode and made the FITS job thrash (`tables_to_fits.str_bytes`).
 - Node.js for the dataviz palette validator: `module load devel nodejs/24.13.0`.
