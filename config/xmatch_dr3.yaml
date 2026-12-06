@@ -8,6 +8,10 @@ galah_input: inputs/galah_dr3_allstar_ID_ONLY.fits
 galah_release: GALAH DR3
 product_prefix: galah_dr3_gaia_dr4
 reports_dir: reports/dr3
+# link each GALAH DR3 row to GALAH DR4 (2MASS id, else Gaia DR3 id) and to the GALAH DR4 crossmatch's counterpart
+galah_dr4_link:
+  allstar: data/raw/galah/galah_dr4_allstar_240705.fits
+  match: data/output/galah_dr4_gaia_dr4_match.parquet
 dr4_root: $OAK/data/gaia/dr4
 interim_dir: data/interim/xmatch_dr3
 output_dir: data/output_dr3
@@ -52,6 +56,9 @@ low_confidence:
 # moved back to J2000.0 with DR4 proper motions, and the radius allows for 2MASS-level scatter.
 position_match:
   radius_arcsec: 2.0
+  # widen the pre-selection box by this proper motion x |epoch - dr4_epoch| (Barnard's star: 10.4"/yr), so that
+  # high-pm stars are propagated before the radius cut instead of being lost at the DR4 epoch (our setting)
+  max_pm_mas_yr: 10500
   galah_epoch: 2015.5                  # GALAH DR3 ra/dec = Gaia DR2 ra_dr2/dec_dr2 (J2015.5)
   dr4_epoch: 2017.5
   # position matches with |G(GALAH file) - G(DR4)| above this are flagged low_confidence
@@ -79,12 +86,17 @@ position_match:
       gaiadr4_source_id: 1233966596884553472
       max_sep_arcsec: 45.0                 # 39.9": pm 2.3"/yr x 17.5 yr
       reason: "Arcturus (alpha Boo). Only DR4 entry is bright_source_astrometry (position only, no parallax/pm/photometry), 39.9 arcsec from the 2MASS position = its proper motion (2.3 arcsec/yr) over 2000->2017.5. docs/unmatched_stars.md"
+    - sobject_id: 141101003801339          # Procyon (alpha CMi), 2MASS 07391805+0513298 (GALAH DR3 only)
+      gaiadr4_source_id: 3138521981180187648
+      max_sep_arcsec: 30.0                 # 21.7": pm 1.25"/yr x 17.5 yr
+      reason: "Procyon (alpha CMi). Only DR4 entry is bright_source_astrometry (position only, no parallax/pm/photometry), 21.7 arcsec from the 2MASS position = its proper motion (1.25 arcsec/yr) over 2000->2017.5. GALAH DR3 has no Gaia id for it"
 
   # per-star notes (vetted by hand, 2026-12-05). Written to the match table as star_note = "<code>: <note>";
   # for unmatched stars the code is the match_note (the reason). Evidence: docs/unmatched_stars.md,
   # reports/validation/README.md (mismatch candidates), scripts/explore/explore_candidates.py.
   star_notes:
     - {sobject_id: 140708001701306, code: not_in_gaia_dr4, note: "alpha Centauri: not in Gaia DR4 (no gaia_source, all_source or bright_source_astrometry entry)"}
+    - {sobject_id: 150405000901378, code: solar_spectrum_no_position, note: "no 2MASS id, no Gaia id, ra/dec = (0, 90); stellar parameters are solar (Teff 5779, logg 4.42, [Fe/H] 0.00): a solar reference spectrum (as Vesta, 210115002201239, in GALAH DR4), nothing to match"}
 
 # Step 3d: corrections of id matches whose DR4 counterpart is much fainter than the GALAH (DR3) G
 # (scripts/xmatch_corrections.py; diagnosis 2026-12-05 in reports/xmatch/README.md, "Faint counterparts").

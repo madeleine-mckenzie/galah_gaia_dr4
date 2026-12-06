@@ -258,7 +258,7 @@ MATCH_RENAME = {"phot_g_mean_mag": "phot_g_mean_mag_gaia_dr3", "bp_rp": "bp_rp_g
                 "dr4_ra": "ra_gaia_dr4", "dr4_dec": "dec_gaia_dr4", "dr4_in_gaia_source": "gaiadr4_in_gaia_source",
                 "dr4_duplicate_loser_source_id": "gaiadr4_duplicate_source_id",
                 "dr4_close_companion_source_id": "gaiadr4_close_companion_source_id", "dr4_n_galah": "gaiadr4_n_galah"}
-MATCH_DROP = [  # derivable or constant (checked on all 917,588 rows, 2026-12-05) ...
+MATCH_DROP = ["pos_epoch",   # derivable or constant (checked on all 917,588 rows, 2026-12-05) ...
               "has_dr3_id", "id_far", "use_id", "use_position", "dr4_shared", "pos_chosen_is_duplicate_loser",
               "pos_duplicate_loser_source_id", "pos_regions_read", "name_ra", "name_dec", "g_diff_galah_minus_dr4",
               "g_diff_galah_minus_dr4_any", "dr4_duplicate_loser_phot_g_mean_mag",

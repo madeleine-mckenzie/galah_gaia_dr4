@@ -41,6 +41,10 @@ def main():
     g = np.ma.filled(t["phot_g_mean_mag"].astype(float), np.nan)
     bprp = np.ma.filled(t["bp_rp"].astype(float), np.nan)
     tmass = np.char.strip(np.asarray(t["tmass_id"]).astype(str))
+    # epoch of ra/dec: per row if the input has pos_epoch (GALAH DR3: Gaia DR2 J2015.5, 2MASS J2000 without an id),
+    # else position_match.galah_epoch for every row
+    pos_epoch = (np.asarray(t["pos_epoch"], dtype=float) if "pos_epoch" in t.colnames
+                 else np.full(n, float(cfg["position_match"]["galah_epoch"])))
     assert len(np.unique(sobject_id)) == n, "sobject_id not unique"
 
     has_id = dr3 > 0
@@ -73,7 +77,7 @@ def main():
         "tmass_id": tmass,
         # nullable int64: rows without an id get null rather than 0/-1
         "gaiadr3_source_id": pa.array(np.where(has_id, dr3, 0), pa.int64(), mask=~has_id),
-        "ra": ra, "dec": dec, "phot_g_mean_mag": g, "bp_rp": bprp,
+        "ra": ra, "dec": dec, "pos_epoch": pos_epoch, "phot_g_mean_mag": g, "bp_rp": bprp,
         "has_dr3_id": has_id, "id_pos_sep_arcmin": sep, "id_far": far,
         "name_ra": nra, "name_dec": ndec, "name_vs_pos_arcsec": name_vs_pos, "name_vs_id_arcmin": name_vs_id,
         "position_bad_tmass": position_bad_tmass, "position_bad": position_bad, "id_bad": id_bad, "use_id": use_id, "use_position": use_position,

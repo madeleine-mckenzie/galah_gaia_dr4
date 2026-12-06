@@ -165,10 +165,14 @@ def main():
     star_id = m.loc[matched].set_index("sobject_id").gaiadr4_source_id.astype(np.int64)
 
     files = sorted(tdir.glob("*.parquet"))
-    # 46 tables with GALAH rows, plus bright_source_astrometry when bright_source matches exist (2026-12-05), minus the dropped ones
-    n_exp = 46 + bool(cfg["position_match"].get("bright_source")) - len(cfg["tables"].get("dropped", {}))
-    check(f"tables: {n_exp} files, none of the dropped ones", len(files) == n_exp
-          and not {f.stem for f in files} & set(cfg["tables"].get("dropped", {})), str(len(files)))
+    # expected: every extracted table with rows for GALAH stars (tables_assemble's summary), minus the dropped ones
+    # (config tables.dropped). Tables with no GALAH row are not written (DR4: vari_agn, vari_microlensing; GALAH DR3
+    # also gaia_source_environment). 42 files for GALAH DR4, 41 for GALAH DR3.
+    summ = json.loads((REPO / cfg.get("reports_dir", "reports") / "tables/summary.json").read_text())
+    exp_t = {r["table"] for r in summ if r["rows"] > 0} - set(cfg["tables"].get("dropped", {}))
+    n_exp = len(exp_t)
+    check(f"tables: {n_exp} files (every table with GALAH rows), none of the dropped ones",
+          {f.stem for f in files} == exp_t, str(len(files)))
     commits = set()
     per_table_rows = {}
     for f in files:

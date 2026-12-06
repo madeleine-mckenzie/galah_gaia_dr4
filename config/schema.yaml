@@ -204,3 +204,13 @@ galah_dr4_gaia_dr4_galah_validation:
   patterns:
     "^galah_(.+)$": "GALAH DR4 allstar value (column after the galah_ prefix) for this spectrum"
     "^spec_(.+)$": "Per-star statistic over the star's GALAH allspec spectra (scripts/galah_catalogues.py): RV mean / scatter / chi2 / p-value, number of spectra and nights, time span, OR of flag_sp, SNR, number of DR3 ids"
+
+# GALAH DR3 run (XMATCH_CONFIG=config/xmatch_dr3.yaml): only the columns the DR3 products add; everything else is
+# taken from the galah_dr4_gaia_dr4_* section above with "GALAH DR4" read as "GALAH DR3"
+galah_dr3_gaia_dr4_match:
+  title: "Match table: one row per GALAH DR3 spectrum (588,571; GALAH_DR3_main_allstar_v2)"
+  columns:
+    galah_dr4_sobject_id: "sobject_id of the same star in GALAH DR4 allstar (linked by tmass_id = GALAH DR3 star_id, else by gaiadr3_source_id); null if the star is not in GALAH DR4. Not the same spectrum: DR4 re-reduced the observations and keeps one spectrum per star"
+    in_galah_dr4: "True if the star is in GALAH DR4 allstar (galah_dr4_sobject_id not null)"
+    gaiadr4_source_id_galah_dr4: "gaiadr4_source_id that the GALAH DR4 x Gaia DR4 match table gives for galah_dr4_sobject_id; null if not in GALAH DR4 or unmatched there"
+    same_counterpart_as_galah_dr4: "True if gaiadr4_source_id equals gaiadr4_source_id_galah_dr4; null unless both are matched"

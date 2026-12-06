@@ -75,7 +75,11 @@ def position_match(stars, root, cfg):
     asa_dir = root / M.TABLES["AllSourceAstrometry"]
     asp_dir = root / M.TABLES["AllSourcePhotometry"]
     labels = M.regions(str(asa_dir))
-    box = 3 * rad / 3600.0  # search box half-width [deg], before the exact separation cut
+    # search box half-width [deg] before the exact separation cut: 3 radii, plus the distance a star with proper motion
+    # up to max_pm_mas_yr travels between its position's epoch and DR4's (high-pm stars without a DR3 id moved 7-39"
+    # between 2MASS and DR4; found in the GALAH DR3 run 2026-12-06)
+    pm_max = float(pmc.get("max_pm_mas_yr", 0.0))
+    box_of = lambda s: (3 * rad + pm_max / 1000.0 * abs(s.epoch - pmc["dr4_epoch"])) / 3600.0  # noqa: E731
     # regions to read per star: its level-12 cell and the 8 neighbours (stars near a cell edge)
     star_regs, by_region = {}, collections.defaultdict(list)
     for s in stars.itertuples():
@@ -87,6 +91,7 @@ def position_match(stars, root, cfg):
             by_region[r].append(s)
     print(f"position match: {len(stars)} stars, {len(by_region)} regions to read", flush=True)
     def star_box(s):
+        box = box_of(s)
         cosd = max(np.cos(np.radians(s.dec)), 1e-3)
         w = box / cosd
         dec_ok = (pc.field("dec") > s.dec - box) & (pc.field("dec") < s.dec + box)
@@ -112,6 +117,7 @@ def position_match(stars, root, cfg):
             types_mapper={pa.int64(): pd.Int64Dtype()}.get)  # astrometric_duplicate_source_id has nulls
         for s, b in zip(ss, boxes):
             dra = (t.ra.values - s.ra + 180.0) % 360.0 - 180.0
+            box = box_of(s)
             sel = (np.abs(t.dec.values - s.dec) < box) & (np.abs(dra) < box / max(np.cos(np.radians(s.dec)), 1e-3))
             if sel.any():
                 got.append(t[sel].assign(sobject_id=s.sobject_id))
@@ -198,7 +204,7 @@ def main():
     assert cand["dr4_source_id"].dtype == np.int64 and cand["dr3_source_id"].dtype == np.int64
 
     # ---- id match ---------------------------------------------------------------------------
-    key = galah.loc[galah.has_dr3_id, ["sobject_id", "gaiadr3_source_id", "use_id", "ra", "dec",
+    key = galah.loc[galah.has_dr3_id, ["sobject_id", "gaiadr3_source_id", "use_id", "ra", "dec", "pos_epoch",
                                         "phot_g_mean_mag", "bp_rp"]].rename(
         columns={"ra": "galah_ra", "dec": "galah_dec", "phot_g_mean_mag": "galah_g", "bp_rp": "galah_bp_rp"})
     key["gaiadr3_source_id"] = key["gaiadr3_source_id"].astype(np.int64)
@@ -213,7 +219,7 @@ def main():
     c = rank_candidates(c)
     # geometric check of the neighbourhood distance: DR4 position moved to J2016.0 vs GALAH (DR3) position
     ra16, de16 = propagate(c.dr4_ra.values, c.dr4_dec.values, c.dr4_pmra.values, c.dr4_pmdec.values,
-                           cfg["position_match"]["galah_epoch"] - cfg["position_match"]["dr4_epoch"])
+                           c.pos_epoch.to_numpy(float) - cfg["position_match"]["dr4_epoch"])
     c["sep_galah_pos_arcsec"] = SkyCoord(c.galah_ra.values * u.deg, c.galah_dec.values * u.deg).separation(
         SkyCoord(ra16 * u.deg, de16 * u.deg)).arcsec
     c["n_candidates"] = c.groupby("sobject_id")["rank"].transform("size")
@@ -248,9 +254,12 @@ def main():
     out["id_candidate_dr4_source_id"] = best["dr4_source_id"].astype("Int64").reindex(out.index)
 
     # ---- position fallback ------------------------------------------------------------------
-    need = out.use_position & ~idok
-    stars = out.loc[need, ["ra", "dec"]].reset_index().assign(epoch=cfg["position_match"]["galah_epoch"],
-                                                               pos_centre="galah")
+    # stars vetted as absent from DR4 (star_notes code not_in_gaia_dr4, e.g. alpha Cen) are never position-matched:
+    # with no G to compare, the nearest faint source would be accepted
+    notin = [e["sobject_id"] for e in cfg["position_match"].get("star_notes", []) if e["code"] == "not_in_gaia_dr4"]
+    need = out.use_position & ~idok & ~out.index.isin(notin)
+    stars = out.loc[need, ["ra", "dec", "pos_epoch"]].rename(columns={"pos_epoch": "epoch"}).reset_index().assign(
+        pos_centre="galah")
     # valid DR3 id without a neighbourhood candidate, but unusable GALAH position: use the DR3 position
     need_d3 = out.use_id & ~idok & ~out.use_position & (out.n_candidates == 0)
     if cfg["position_match"].get("dr3_position_when_position_bad") and need_d3.any():
@@ -325,6 +334,7 @@ def main():
     reason[um & out.use_id & (out.n_candidates == 0) & out.use_position] = "no_neighbourhood_candidate;no_source_within_radius"
     reason[um & out.use_id & (out.n_candidates == 0) & ~out.use_position] = "no_neighbourhood_candidate;position_unusable"
     reason[um & (out.pos_centre == "dr3")] = "no_neighbourhood_candidate;no_source_within_radius_of_dr3_position"
+    reason[um & out.index.isin(notin)] = "vetted_not_in_gaia_dr4;position_match_skipped"
     out["unmatched_reason"] = reason
 
     # ---- DR4 properties of the chosen source --------------------------------------------------
@@ -414,7 +424,7 @@ def main():
                         "All-source/AllSourcePhotometry"],
                 dr4_root=cfg["dr4_root"], galah_input=cfg["galah_input"], counts=counts,
                 units={"match_angular_distance_mas": "Dr3Neighbourhood.angular_distance (mas, check report)",
-                       "match_sep_arcsec": "GALAH ra/dec (~2MASS, epoch ~2000) vs DR4 position moved to position_match.galah_epoch"})
+                       "match_sep_arcsec": "GALAH ra/dec vs DR4 position moved to the epoch of GALAH's ra/dec (pos_epoch)"})
     out.to_parquet(f, index=False)
     write_sidecar(f, **meta)
     for k, v in counts.items():

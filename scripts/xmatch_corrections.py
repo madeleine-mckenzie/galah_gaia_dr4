@@ -328,7 +328,7 @@ def main():
         for c in ["best_is_probable_match", "match_angular_distance_mas", "match_magnitude_difference", "match_pm_propagation",
                   "best_differs_from_nearest"]:
             out.loc[r.sobject_id, c] = pd.NA if str(out[c].dtype) == "boolean" else np.nan
-        ra0, de0 = move(np.array([a.ra]), np.array([a.dec]), [a.pmra], [a.pmdec], cfg["position_match"]["galah_epoch"] - dr4_epoch)
+        ra0, de0 = move(np.array([a.ra]), np.array([a.dec]), [a.pmra], [a.pmdec], float(out.loc[r.sobject_id, "pos_epoch"]) - dr4_epoch)
         out.loc[r.sobject_id, "match_sep_arcsec"] = sep_arcsec(np.array([out.loc[r.sobject_id, "ra"]]), np.array([out.loc[r.sobject_id, "dec"]]), ra0, de0)[0]
     gl = cor[cor.correction == "g_from_duplicate_loser"]
     out.loc[gl.sobject_id, "dr4_duplicate_loser_source_id"] = gl.duplicate_loser_source_id.values
@@ -376,7 +376,7 @@ def main():
     # wrong GALAH positions found after matching: the id match is far from GALAH's ra/dec but on the 2MASS designation
     ic = cfg["input_checks"]
     r0, d0 = move(out.dr4_ra.to_numpy(float), out.dr4_dec.to_numpy(float), out.dr4_pmra.to_numpy(float),
-                  out.dr4_pmdec.to_numpy(float), cfg["position_match"]["galah_epoch"] - dr4_epoch)
+                  out.dr4_pmdec.to_numpy(float), out.pos_epoch.to_numpy(float) - dr4_epoch)
     name_sep = sep_arcsec(out.name_ra.to_numpy(float), out.name_dec.to_numpy(float), r0, d0)
     idm = out.match_method.isin(["dr3_neighbourhood", "dr4_duplicate_pair", "close_pair_brighter"]).to_numpy(bool)
     newbad = idm & ~out.position_bad.fillna(False).to_numpy(bool) & \
@@ -416,6 +416,19 @@ def main():
     out.iloc[idx, out.columns.get_loc("g_gaia_dr4")] = pL.phot_g_mean_mag.to_numpy(float)[use_L]
     out.iloc[idx, out.columns.get_loc("bp_rp_gaia_dr4")] = pL.bp_rp.to_numpy(float)[use_L]
     src_ph[idx] = "duplicate_entry"
+    # counterparts in ESA's gaia_source take gaia_source's G / BP-RP, whichever path found them: position, manual and
+    # rematched counterparts carry all_source_photometry values, which can differ from gaia_source by ~1 mmag
+    # (GALAH DR3 run 2026-12-06: 170615002801229, 10.4936 vs 10.4922)
+    fix = ings & (src_ph == "gaia_source") & (out.match_method != "dr3_neighbourhood").to_numpy()
+    if fix.any():
+        gsx, _ = M.fetch(root, "gc_2rh", out.loc[fix, "gaiadr4_source_id"].astype(np.int64).unique(),
+                         ["source_id", "phot_g_mean_mag", "bp_rp"])
+        gsx = gsx.to_pandas().drop_duplicates("source_id").set_index("source_id")
+        k = out.loc[fix, "gaiadr4_source_id"].astype(np.int64).to_numpy()
+        assert pd.Index(k).isin(gsx.index).all(), "gaia_source counterpart missing from GaiaSource"
+        out.loc[fix, "g_gaia_dr4"] = gsx.phot_g_mean_mag.reindex(k).to_numpy(float)
+        out.loc[fix, "bp_rp_gaia_dr4"] = gsx.bp_rp.reindex(k).to_numpy(float)
+        print(f"best photometry taken from gaia_source for {int(fix.sum())} non-Dr3Neighbourhood counterparts", flush=True)
     out["photometry_source_gaia_dr4"] = pd.array(src_ph, dtype="string")
     dupv = pd.DataFrame({"sobject_id": out.index[lo], "gaiadr4_source_id": Pid, "dr4_duplicate_loser_source_id": Lid,
                          "photometry_from_duplicate_entry": use_L,
@@ -508,6 +521,31 @@ def main():
             "star_note", "match_method", "correction", "low_confidence"]
     pub = pub[lead + [c for c in pub.columns if c not in lead]]
     meta["renamed_from_internal"] = MATCH_RENAME; meta["dropped_internal_columns"] = MATCH_DROP
+    # GALAH DR3 run: link every row to GALAH DR4 (config galah_dr4_link) and compare the two crossmatches
+    lk = cfg.get("galah_dr4_link")
+    if lk:
+        from astropy.io import fits as F
+        with F.open(path(lk["allstar"]), memmap=True) as h:
+            d4 = pd.DataFrame({"s4": np.asarray(h[1].data["sobject_id"]).astype(np.int64),
+                               "t4": np.char.strip(np.asarray(h[1].data["tmass_id"]).astype(str)),
+                               "g4": np.asarray(h[1].data["gaiadr3_source_id"]).astype(np.int64)})
+        bad = {"", "Checked_No_2MASS", "VESTA"}
+        by_t = d4[~d4.t4.isin(bad)].drop_duplicates("t4").set_index("t4").s4
+        by_g = d4[d4.g4 > 0].drop_duplicates("g4").set_index("g4").s4
+        s4 = pub.tmass_id.map(by_t)
+        gid = pub.gaiadr3_source_id.astype("Int64")
+        s4 = s4.where(s4.notna(), gid.map(by_g))
+        pub["galah_dr4_sobject_id"] = s4.astype("Int64")
+        pub["in_galah_dr4"] = pub.galah_dr4_sobject_id.notna()
+        m4 = read_parquet_pd(path(lk["match"]), ["sobject_id", "gaiadr4_source_id"]).set_index("sobject_id").gaiadr4_source_id
+        pub["gaiadr4_source_id_galah_dr4"] = pub.galah_dr4_sobject_id.map(m4).astype("Int64")
+        both = pub.gaiadr4_source_id.notna() & pub.gaiadr4_source_id_galah_dr4.notna()
+        pub["same_counterpart_as_galah_dr4"] = pd.array(np.where(both, pub.gaiadr4_source_id == pub.gaiadr4_source_id_galah_dr4,
+                                                                  None), dtype="boolean")
+        mc["galah_dr4_link"] = {"in_galah_dr4": int(pub.in_galah_dr4.sum()), "linked_by_gaia_id_only": int((pub.tmass_id.map(by_t).isna()
+                                & pub.in_galah_dr4).sum()), "both_matched": int(both.sum()),
+                                "same_counterpart": int(pub.same_counterpart_as_galah_dr4.sum())}
+        print("GALAH DR4 link:", mc["galah_dr4_link"], flush=True)
     write_match_table(pub, odir / prod("match.parquet"), **meta, counts=mc,
                       combined_from=str(src), combined_git=combined_meta["git"])
     print(json.dumps(counts, indent=1))

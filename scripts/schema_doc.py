@@ -13,8 +13,9 @@ import argparse, re
 import xml.etree.ElementTree as ET
 import pyarrow.parquet as pq
 import yaml
-from galah_dr4x.common import REPO, VOT_KEY, path
+from galah_dr4x.common import REPO, VOT_KEY, load_config, path
 
+DR4 = "galah_dr4_gaia_dr4"
 ORDER = ["galah_dr4_gaia_dr4_match", "galah_dr4_gaia_dr4_match_corrections", "galah_dr4_gaia_dr4_galah_validation",
          "galah_dr4_gaia_dr4_dynamics_binarity", "galah_dr4_gaia_dr4_neighbours", "galah_dr4_gaia_dr4_blends",
          "galah_dr4_gaia_dr4_table_counts", "galah_dr4_allstar_gaiadr4"]
@@ -56,14 +57,21 @@ def table_md(rows):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--products", default="data/output"); a = ap.parse_args()
+    xc = load_config()   # XMATCH_CONFIG=config/xmatch_dr3.yaml for the GALAH DR3 products
+    pfx = xc["product_prefix"]; dr3 = pfx != DR4
+    ap = argparse.ArgumentParser(); ap.add_argument("--products", default=xc["output_dir"]); a = ap.parse_args()
     P = path(a.products); cfg = yaml.safe_load(open(REPO / "config/schema.yaml"))
+    # GALAH DR3 run: same products (no validation table, no publication catalogue) under the DR3 prefix; descriptions
+    # from the product's own section of config/schema.yaml if any (DR3-only columns), then the DR4 section
+    order = [n.replace(DR4, pfx) for n in ORDER if not (dr3 and (n.endswith("galah_validation") or "allstar" in n))]
     docs, missing, extra, nrows = {}, [], [], {}
-    for name in ORDER:
+    for name in order:
         f = P / f"{name}.parquet"
         sch = pq.read_schema(f); nrows[name] = pq.read_metadata(f).num_rows
         vot, vtitle = votable_desc(sch)
-        c = cfg.get(name, {}); cols = c.get("columns", {}); pats = c.get("patterns", {})
+        c = cfg.get(name, {}); c4 = cfg.get(name.replace(pfx, DR4), {}) if dr3 else {}
+        sw = lambda dd: {k: v.replace("GALAH DR4", "GALAH DR3") for k, v in dd.items()}   # inherited DR4 wording
+        cols = {**sw(c4.get("columns", {})), **c.get("columns", {})}; pats = {**sw(c4.get("patterns", {})), **c.get("patterns", {})}
         rows = []
         for fld in sch:
             d = cols.get(fld.name) or vot.get(fld.name)
@@ -72,8 +80,9 @@ def main():
             if not d:
                 missing.append(f"{name}.{fld.name}")
             rows.append((fld.name, ptype(fld.type), d or ""))
-        extra += [f"{name}.{k}" for k in cols if k not in sch.names]
-        docs[name] = dict(title=c.get("title") or vtitle or name, rows=rows)
+        extra += [f"{name}.{k}" for k in (c.get("columns", {}) if dr3 else cols) if k not in sch.names]
+        title = c.get("title") or c4.get("title") or vtitle or name
+        docs[name] = dict(title=title.replace("GALAH DR4", "GALAH DR3") if dr3 and not c.get("title") else title, rows=rows)
     assert not missing, f"undescribed columns: {missing}"
     assert not extra, f"config/schema.yaml describes columns not in the files: {extra}"
 
@@ -84,27 +93,30 @@ def main():
            "`tables/<table>.parquet` hold Gaia DR4 tables unchanged after three added columns (`sobject_id`, "
            "`gaiadr4_source_id`, `galah_role`); their columns are documented in the Gaia DR4 datamodel and in the "
            "embedded VOTable header (TOPCAT shows them). See [dr4_tables.md](dr4_tables.md).", ""]
-    for name in ORDER:
+    # GALAH DR4: docs/schema.md + README section; GALAH DR3: docs/schema_dr3.md + the section in docs/galah_dr3.md
+    sfile, rfile = ("docs/schema_dr3.md", "docs/galah_dr3.md") if dr3 else ("docs/schema.md", "README.md")
+    slink = "schema_dr3.md" if dr3 else "docs/schema.md"
+    for name in order:
         d = docs[name]
         out += [f"## `{name}`", "", f"{d['title']}. {nrows[name]:,} rows, {len(d['rows'])} columns.", "", table_md(d["rows"]), ""]
-    (REPO / "docs/schema.md").write_text("\n".join(out))
+    (REPO / sfile).write_text("\n".join(out))
 
-    m = docs[ORDER[0]]
+    m = docs[order[0]]
     sec = ["<!-- schema:start -->", "## Table schema", "",
            "Generated from the files by `scripts/schema_doc.py`; every column of every product is in "
-           "[docs/schema.md](docs/schema.md).", "",
+           f"[{sfile}]({sfile}).", "",
            "| product (`data/output/`) | rows | columns | content |", "|---|---|---|---|"]
-    for name in ORDER:
-        sec.append(f"| [`{name}`](docs/schema.md#{name}) | {nrows[name]:,} | {len(docs[name]['rows'])} | {md_escape(docs[name]['title'])} |")
-    sec += ["", f"### `{ORDER[0]}` ({nrows[ORDER[0]]:,} rows)", "", table_md(m["rows"]), "", "<!-- schema:end -->"]
-    rd = REPO / "README.md"; txt = rd.read_text()
+    for name in order:
+        sec.append(f"| [`{name}`]({slink}#{name}) | {nrows[name]:,} | {len(docs[name]['rows'])} | {md_escape(docs[name]['title'])} |")
+    sec += ["", f"### `{order[0]}` ({nrows[order[0]]:,} rows)", "", table_md(m["rows"]), "", "<!-- schema:end -->"]
+    rd = REPO / rfile; txt = rd.read_text()
     blk = "\n".join(sec)
     if "<!-- schema:start -->" in txt:
         txt = re.sub(r"<!-- schema:start -->.*?<!-- schema:end -->", lambda _: blk, txt, flags=re.S)
     else:
         txt = txt.replace("\n## Layout", "\n" + blk + "\n\n## Layout")
     rd.write_text(txt)
-    print("wrote docs/schema.md and the README schema section;", {k: len(v["rows"]) for k, v in docs.items()})
+    print(f"wrote {sfile} and the schema section of {rfile};", {k: len(v["rows"]) for k, v in docs.items()})
 
 
 if __name__ == "__main__":

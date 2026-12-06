@@ -2,7 +2,7 @@
 
 Columns: sobject_id; tmass_id (= star_id, the 2MASS designation); gaiadr3_source_id (= dr3_source_id, Gaia eDR3 ids,
 identical to Gaia DR3 ids; null as -1 for the 107 rows without one); ra, dec (= ra_dr2, dec_dr2: Gaia DR2 positions,
-epoch J2015.5, hence galah_epoch 2015.5 in config/xmatch_dr3.yaml); phot_g_mean_mag, bp_rp: raw Gaia DR3 values of
+epoch J2015.5) for rows with an id, 2MASS positions (J2000) for the 107 without: pos_epoch per row; phot_g_mean_mag, bp_rp: raw Gaia DR3 values of
 the DR3 id from the KIPAC DR3 mirror (the DR3 catalogue has no G; GALAH DR4 quotes the same raw DR3 values).
 Output: inputs/galah_dr3_allstar_ID_ONLY.fits (+ .json sidecar with the source file's sha256).
 Usage (compute node): python scripts/galah_dr3_input.py --procs 8
@@ -38,6 +38,9 @@ def main():
                           "gaiadr3_source_id": np.asarray(d["dr3_source_id"]).astype(np.int64),
                           "ra": np.asarray(d["ra_dr2"]).astype(float), "dec": np.asarray(d["dec_dr2"]).astype(float)})
     t.loc[t.gaiadr3_source_id <= 0, "gaiadr3_source_id"] = -1
+    # ra_dr2/dec_dr2 are Gaia DR2 positions (J2015.5) for rows with an id (median residual 0.000" against DR4 moved to
+    # 2015.5 for 3,606 stars with pm > 100 mas/yr) but 2MASS positions (J2000) for the 107 rows without one
+    t["pos_epoch"] = np.where(t.gaiadr3_source_id > 0, 2015.5, 2000.0)
     ids = np.unique(t.gaiadr3_source_id[t.gaiadr3_source_id > 0].to_numpy())
     by = collections.defaultdict(list)
     for i, f in zip(ids, D3.file_of(ids)):

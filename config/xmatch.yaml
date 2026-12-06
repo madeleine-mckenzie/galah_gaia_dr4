@@ -45,6 +45,9 @@ low_confidence:
 # moved back to J2000.0 with DR4 proper motions, and the radius allows for 2MASS-level scatter.
 position_match:
   radius_arcsec: 2.0
+  # widen the pre-selection box by this proper motion x |epoch - dr4_epoch| (Barnard's star: 10.4"/yr), so that
+  # high-pm stars are propagated before the radius cut instead of being lost at the DR4 epoch (our setting)
+  max_pm_mas_yr: 10500
   galah_epoch: 2000.0
   dr4_epoch: 2017.5
   # position matches with |G(GALAH file) - G(DR4)| above this are flagged low_confidence
