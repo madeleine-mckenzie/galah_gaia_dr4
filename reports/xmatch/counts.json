@@ -2,7 +2,7 @@
  "counts": {
   "galah_rows": 917588,
   "matched": 917585,
-  "matched_dr3_neighbourhood": 916979,
+  "matched_dr3_neighbourhood": 916706,
   "matched_position": 401,
   "matched_manual": 1,
   "matched_bright_source": 2,
@@ -11,7 +11,7 @@
    "no_dr3_id;no_source_within_radius": 2,
    "dr3_id_inconsistent;no_source_within_radius": 1
   },
-  "same_id_as_dr3": 884054,
+  "same_id_as_dr3": 884072,
   "n_candidates_hist": {
    "0": 400,
    "1": 830790,
@@ -34,8 +34,8 @@
   },
   "best_not_probable_match": 4445,
   "best_differs_from_nearest": 0,
-  "low_confidence": 1562,
-  "dr4_not_in_gaia_source": 595,
+  "low_confidence": 1372,
+  "dr4_not_in_gaia_source": 597,
   "dr4_shared_stars": 0,
   "dr4_shared_sources": 0,
   "position_with_duplicate_loser": 389,
@@ -47,20 +47,39 @@
    "unmatched": 3
   },
   "match_note_codes": {
-   "low_confidence": 1562,
-   "dr4_shared": 0,
-   "close_pair": 301,
+   "low_confidence": 1372,
+   "gaiadr4_shared": 0,
+   "close_pair_brighter": 273,
+   "close_pair_equal": 28,
    "fainter_no_alternative": 444,
    "bright_source_position_only": 2,
    "manual": 1,
    "per_star_note": 5,
-   "dr4_duplicate_pair": 202,
+   "gaiadr4_duplicate_pair": 202,
    "photometry_on_duplicate_entry": 384,
-   "not_in_gaia_source": 595,
+   "not_in_gaia_source": 597,
    "position_match": 401,
-   "galah_position_wrong": 7409,
+   "galah_position_wrong": 7414,
    "galah_dr3_id_wrong": 6
   },
+  "match_flags_bits": {
+   "0 low_confidence": 1372,
+   "1 gaiadr4_shared": 0,
+   "2 close_pair_brighter": 273,
+   "3 close_pair_equal": 28,
+   "4 fainter_no_alternative": 444,
+   "5 bright_source_position_only": 2,
+   "6 manual": 1,
+   "7 per_star_note": 5,
+   "8 gaiadr4_duplicate_pair": 202,
+   "9 photometry_on_duplicate_entry": 384,
+   "10 not_in_gaia_source": 597,
+   "11 position_match": 401,
+   "12 galah_position_wrong": 7414,
+   "13 galah_dr3_id_wrong": 6,
+   "15 unmatched": 3
+  },
+  "star_note": 7429,
   "unmatched_notes": {
    "not_in_gaia_dr4": 1,
    "solar_spectrum_no_position": 1,
@@ -71,25 +90,27 @@
    "examined": 1331,
    "unchanged_no_alternative": 444,
    "g_from_duplicate_loser": 384,
-   "unchanged_bright_neighbour": 301,
+   "close_pair_brighter": 273,
    "dr4_duplicate_pair_rematch": 202,
+   "unchanged_bright_neighbour": 28,
    "low_confidence_before": 2106,
-   "low_confidence_after": 1562,
+   "low_confidence_after": 1372,
    "dr4_shared_stars_after": 0,
+   "position_bad_added_after_match": 5,
    "rematch_new_counterpart_shared": 0
   }
  },
  "angular_distance_ratio": 1.000000000056978,
  "distance_pct_mas": [
-  0.14407815039157867,
-  0.9709077358245871,
-  37.97132942199699,
-  102.31787498474226
+  0.14394568651914597,
+  0.961340069770813,
+  37.68921642303458,
+  101.24981346132677
  ],
  "abs_dg_pct": [
-  0.01680469512939453,
-  0.02397918701171875,
-  0.059975852966308585,
-  0.3411235885620154
+  0.016803741455078125,
+  0.023965835571289062,
+  0.058429260253905824,
+  0.31028048801422237
  ]
 }

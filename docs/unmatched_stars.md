@@ -94,7 +94,7 @@ them; for these four it could not run because their GALAH positions are wrong.
 The fix (commit c74d725, `config/xmatch.yaml: position_match.dr3_position_when_position_bad`): for
 position_bad stars with a valid DR3 id and no neighbourhood candidate, run the position fallback at the
 **DR3 position (J2016.0)** instead. Each star then finds its DR4 duplicate pair at < 0.01". The match
-points to the preferred entry, and the loser is recorded in `dr4_duplicate_loser_source_id`. Match-table
+points to the preferred entry, and the loser is recorded in `gaiadr4_duplicate_source_id`. Match-table
 column `pos_centre = "dr3"` marks them.
 
 The colour check confirms all four. In each case the file's G and BP-RP equal the DR3 photometry of the

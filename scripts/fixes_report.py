@@ -63,7 +63,7 @@ def main():
         hb = xr.hexdens(ax, gg.values, g.values, 90, extent=ext)
         ax.plot([5, 19], [5, 19], color=GREY, lw=1, zorder=1)
         for k, col, lab in [("dr4_duplicate_pair_rematch", C1, "re-matched to a DR4 duplicate pair"),
-                            ("g_from_duplicate_loser", C2, "DR4 published the star twice: G of the better-observed entry"),
+                            ("g_from_duplicate_loser", C2, "DR4 published the star twice: G of the brighter entry"),
                             ("close_pair_brighter", C3, "close pair: switched to the brighter component")]:
             s = (cat == k).to_numpy()
             ax.scatter(gg[s], g[s], s=10, color=col, edgecolor="white", linewidth=0.4, label=lab, zorder=3)
@@ -117,7 +117,7 @@ all_source source near the DR3 position (J2016.0) and the counterpart, with no e
   agrees with GALAH. Dr3Neighbourhood linked the DR3 id only to a faint neighbour, 0.1-1.8" away. Most of these
   ({n_sea_old}) had a
   gaia_source_environment (SEA) component as counterpart: the "SEA parent" is the loser of the pair. They are now
-  matched to the preferred entry with the loser recorded in `dr4_duplicate_loser_source_id`, as the position
+  matched to the preferred entry with the loser recorded in `gaiadr4_duplicate_source_id`, as the position
   fallback already does; `match_method = dr4_duplicate_pair`. Their Dr3Neighbourhood columns
   (`match_angular_distance_mas`, `best_is_probable_match`, ...) are null because the new counterpart is not a
   Dr3Neighbourhood candidate. `distance_to_parent_source` in gaia_source_environment is in **mas**.
@@ -125,7 +125,7 @@ all_source source near the DR3 position (J2016.0) and the counterpart, with no e
   DR3 position and is in gaia_source) but its own DR4 G is faint, while its duplication loser, at the same position,
   has the GALAH-like G. DR4 published the star twice and the two entries split its observations: the gaia_source
   entry has a median {tr_p:.0f} G transits, the duplicate entry {tr_l:.0f}. The counterpart is kept and the duplicate entry is
-  recorded (`dr4_duplicate_loser_source_id`). **`g_gaia_dr4` / `bp_rp_gaia_dr4` (match and dynamics tables) take
+  recorded (`gaiadr4_duplicate_source_id`). **`g_gaia_dr4` / `bp_rp_gaia_dr4` (match and dynamics tables) take
   the photometry from the brighter entry (an entry can lose the star's flux, not gain it); ESA's own gaia_source value is kept as
   `raw_phot_g_mean_mag` (dynamics) and in tables/gaia_source, unchanged.** The dynamics table also takes the
   duplicate entry's valid RV for them (`rv_source_gaia_dr4 = duplicate_entry`).
@@ -142,7 +142,7 @@ all_source source near the DR3 position (J2016.0) and the counterpart, with no e
   {cc['close_pair_min_dg']} mag (`close_pair_brighter`, `match_method = close_pair_brighter`); within
   {cc['close_pair_min_dg']} mag the component at the DR3 position is kept (`unchanged_bright_neighbour`). Both
   carry the caveat (`match_note` `close_pair_brighter` / `close_pair_equal`), the other component
-  (`dr4_close_companion_source_id`), `close_pair_dg` and `close_pair_sep_arcsec`. `possible_blend` covers them too.
+  (`gaiadr4_close_companion_source_id`), `close_pair_dg` and `close_pair_sep_arcsec`. `possible_blend` covers them too.
 - **unchanged_no_alternative** ({counts.get('unchanged_no_alternative', 0)}): no DR4 source with GALAH-like G within
   {cc['max_sep_dr3_arcsec']}" of the DR3 position; mostly 0.3-0.7 mag offsets. Kept as matched.
 

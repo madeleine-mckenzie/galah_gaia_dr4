@@ -14,7 +14,7 @@ table row for the matched stars. Runs on Sherlock against the KIPAC Gaia DR4 mir
 **What was done**
 - Every GALAH DR4 spectrum is matched to Gaia DR4 or has a vetted reason why not: **917,585 of 917,588** matched.
   `match_status` (915,784 `matched`, 1,801 `matched_with_caveat`, 3 `unmatched`) and `match_note` codes on every row.
-  - 916,979 through their Gaia DR3 id and DR4's own DR3→DR4 table (`Dr3Neighbourhood`); 884,054 keep the same id.
+  - 916,706 through their Gaia DR3 id and DR4's own DR3→DR4 table (`Dr3Neighbourhood`); 884,072 of all matches keep the DR3 id.
   - 401 by position: mostly DR3 binaries that DR4 lists only as duplicate pairs, plus stars without a usable DR3 id.
   - 202 rematched to the DR4 duplicate pair at the DR3 position (they had been matched to a faint neighbour).
   - 273 close pairs (two DR4 sources < 0.4" apart that DR3 saw as one) relinked to the component that gives most of
@@ -34,7 +34,7 @@ table row for the matched stars. Runs on Sherlock against the KIPAC Gaia DR4 mir
   [docs/dr4_tables.md](docs/dr4_tables.md) explains each table, what it is useful for and where to read more.
   Five more were extracted but not shipped (`gaia_source_with_rv`, a copy of part of `gaia_source`, and four with
   ≤ 57 GALAH rows); every row of the small ones is listed in [docs/dropped_tables.md](docs/dropped_tables.md).
-- A **blend search**: every DR4 source within 5" of each star, with a `possible_blend` flag (31,520 stars,
+- A **blend search**: every DR4 source within 5" of each star, with a `possible_blend` flag (31,522 stars,
   3.4%) and a blends table with both stars' photometry and astrometry, for spectral disentangling later.
 
 **Start here**
@@ -50,22 +50,22 @@ table row for the matched stars. Runs on Sherlock against the KIPAC Gaia DR4 mir
 | `galah_dr4_gaia_dr4_galah_validation.parquet` | GALAH spectrum: GALAH-vs-Gaia checks (RV, parallax, logg vs M_G, magnitude) |
 | `galah_dr4_allstar_gaiadr4.parquet` (or `.fits`) | GALAH allstar row: GALAH's catalogue unchanged, with its Gaia DR3 G, BP-RP, RUWE, parallax and RV swapped for the DR4 best values, plus the DR4 astrometry and binarity block (`scripts/publication_catalogue.py`) |
 
-**Dynamics + binarity table** (`scripts/dynamics_binarity.py`; 917,588 rows x 111 columns, every GALAH spectrum;
+**Dynamics + binarity table** (`scripts/dynamics_binarity.py`; 917,588 rows x 115 columns, every GALAH spectrum;
 units and descriptions shown in TOPCAT):
 - Astrometry (ra, dec, parallax, pm, errors, all 10 correlations; epoch J2017.5) and RV, plus `ruwe`, IPD and
   RV-variability statistics (`rv_chisq_pvalue`, `rv_amplitude_robust`, `rv_uwe`, `fraction_double_lined`, ...).
-  Gaps filled: 9,855 known-issue stars take parallax/pm from their adopted orbit, 593 counterparts outside
-  `gaia_source` from `all_source_astrometry`; 564 valid RVs from `all_source_rvs` (invalid `radial_velocity_single` values are not used). `astrometry_source` / `rv_source_gaia_dr4` say which.
+  Gaps filled: 9,855 known-issue stars take parallax/pm from their adopted orbit, 595 counterparts outside
+  `gaia_source` from `all_source_astrometry`; 893 RVs from the duplicate entry's valid `radial_velocity_single` (invalid values are never used). `astrometry_source` / `rv_source_gaia_dr4` say which.
   G, BP-RP and RV are the best values (`g_gaia_dr4`, `bp_rp_gaia_dr4`, `radial_velocity_gaia_dr4`; rules in the
   script docstring); `raw_phot_g_mean_mag`, `raw_bp_rp`, `raw_radial_velocity(_error)` are ESA's gaia_source values.
 - Binarity: one-row summary of the NSS orbit (period, e, K1, K2, gamma; choice rule in `config/xmatch.yaml`
   `dynamics`), acceleration / non-linear RV / RVS-orbit / eclipsing membership, `nss_m1`/`nss_m2`, resolved and
-  optical pairs, blend flag, and `binary_evidence` (which Gaia binary products flag the star; 217,617 stars have
+  optical pairs, blend flag, and `binary_evidence` (which Gaia binary products flag the star; 217,872 stars have
   at least one). No thresholds are applied to raw values such as RUWE: choose your own.
 
 **`tables/gaia_source` has one row per GALAH spectrum (917,588)**, so a join on `sobject_id` matches every star.
-`row_origin` says where a row comes from: `gaia_source` (ESA's row, 916,990); `all_source: DR4 duplicate pair`
-(593 counterparts that ESA's gaia_source does not contain, mostly DR3 binaries / close pairs: astrometry, RUWE and
+`row_origin` says where a row comes from: `gaia_source` (ESA's row, 916,988); `all_source: DR4 duplicate pair`
+(595 counterparts that ESA's gaia_source does not contain, mostly DR3 binaries / close pairs: astrometry, RUWE and
 IPD diagnostics from the preferred entry, photometry and RV from the duplicate entry, other columns blank;
 `gaiadr4_duplicate_source_id`); `bright_source_astrometry` (Aldebaran, Arcturus: position only);
 `no DR4 counterpart` (3 blank rows). Other tables keep only
@@ -76,7 +76,7 @@ stars that have rows in them: join those with "All from 1".
    solution types). Take them from `tables/nss_two_body_orbit.parquet`, row with `adopted_in_gaia_source`.
 2. **RUWE is null for ~155k stars** whose astrometry comes from a binary or source-environment solution.
    Don't use `ruwe` alone as a quality cut.
-3. **593 counterparts are not in ESA's `gaia_source`** (DR4 duplicate pairs, likely binaries): our `gaia_source`
+3. **595 counterparts are not in ESA's `gaia_source`** (DR4 duplicate pairs, likely binaries): our `gaia_source`
    file fills them from `all_source` (`row_origin`); `gaiadr4_in_gaia_source` in the match table marks them.
    190 more counterparts come from the source-environment lists. `match_method` says how each was found.
 4. **Some tables have several rows per star** (binary solutions, classifiers, pairs). Flags pick one where
@@ -103,7 +103,7 @@ stars that have rows in them: join those with "All from 1".
    gives most of the light. If the two differ by ≤ 0.1 mag (28 stars) we keep the DR3 id's match. The other
    component is `gaiadr4_close_companion_source_id`.
 11. **`possible_blend` vs close pairs.** `possible_blend` (neighbours.parquet, dynamics) is the general flag:
-   any neighbour within 3" adding ≥ 10% of the star's light (31,520 stars). The close pairs are a small subset
+   any neighbour within 3" adding ≥ 10% of the star's light (31,522 stars). The close pairs are a small subset
    (299 of the 301 are `possible_blend`) where DR3 did not resolve the pair and the match itself had to choose.
 12. **Never use GALAH `ra`/`dec` where `position_bad` is set.** 7,414 spectra have wrong GALAH positions: the 25
    April-2021 fields, offset by 7′–13′ by what looks like a precession to equinox J1984.0
@@ -194,7 +194,7 @@ the job scripts; `docs/STATUS.md` the run log; `docs/schema.md` every column (`s
   `adopted_in_gaia_source` row of `nss_two_body_orbit`. https://www.cosmos.esa.int/web/gaia/dr4-known-issues
 - **RUWE** is null in gaia_source when the astrometry comes from a non-single-star or source-environment
   solution (~155k matched stars): do not use `ruwe` alone as a quality cut.
-- **Not every counterpart is in gaia_source or all_source.** 593 are DR4 duplicate pairs present only in
+- **Not every counterpart is in gaia_source or all_source.** 595 are DR4 duplicate pairs present only in
   all_source; 190 are source-environment / crowded-field sources present only in those tables
   (`astrometry_source` in the dynamics table). `tables/gaia_source.parquet` adds rows for the duplicate pairs (filled from
   all_source) and blank rows for unmatched spectra; `row_origin` marks them (`scripts/gaia_source_fill.py`).
@@ -212,13 +212,14 @@ Generated from the files by `scripts/schema_doc.py`; every column of every produ
 
 | product (`data/output/`) | rows | columns | content |
 |---|---|---|---|
-| [`galah_dr4_gaia_dr4_match`](docs/schema.md#galah_dr4_gaia_dr4_match) | 917,588 | 64 | Match table: one row per GALAH DR4 spectrum (917,588) |
-| [`galah_dr4_gaia_dr4_match_corrections`](docs/schema.md#galah_dr4_gaia_dr4_match_corrections) | 1,331 | 27 | Corrections table: one row per id match examined in step 3d (DR4 G fainter than GALAH G by > 0.3 mag) |
-| [`galah_dr4_gaia_dr4_galah_validation`](docs/schema.md#galah_dr4_gaia_dr4_galah_validation) | 917,588 | 88 | GALAH validation: one row per GALAH spectrum; independent checks of the match against GALAH DR4 allstar/allspec (scripts/validate_galah.py; thresholds in config/galah_validation.yaml) |
-| [`galah_dr4_gaia_dr4_dynamics_binarity`](docs/schema.md#galah_dr4_gaia_dr4_dynamics_binarity) | 917,588 | 111 | GALAH DR4 x Gaia DR4: one row per GALAH spectrum with 6D phase-space inputs and binarity indicators (galah_gaia_dr4 scripts/dynamics_binarity.py). Epoch J2017.5. |
+| [`galah_dr4_gaia_dr4_match`](docs/schema.md#galah_dr4_gaia_dr4_match) | 917,588 | 48 | Match table: one row per GALAH DR4 spectrum (917,588) |
+| [`galah_dr4_gaia_dr4_match_corrections`](docs/schema.md#galah_dr4_gaia_dr4_match_corrections) | 1,331 | 31 | Corrections table: one row per id match examined after the DR3-id match (DR4 G fainter than GALAH G by > 0.3 mag) |
+| [`galah_dr4_gaia_dr4_galah_validation`](docs/schema.md#galah_dr4_gaia_dr4_galah_validation) | 917,588 | 85 | GALAH validation: one row per GALAH spectrum; independent checks of the match against GALAH DR4 allstar/allspec (scripts/validate_galah.py; thresholds in config/galah_validation.yaml) |
+| [`galah_dr4_gaia_dr4_dynamics_binarity`](docs/schema.md#galah_dr4_gaia_dr4_dynamics_binarity) | 917,588 | 115 | GALAH DR4 x Gaia DR4: one row per GALAH spectrum with 6D phase-space inputs and binarity indicators (galah_gaia_dr4 scripts/dynamics_binarity.py). Epoch J2017.5. |
 | [`galah_dr4_gaia_dr4_neighbours`](docs/schema.md#galah_dr4_gaia_dr4_neighbours) | 917,588 | 18 | Neighbours summary: one row per GALAH spectrum (null for unmatched or targets not in all_source) |
-| [`galah_dr4_gaia_dr4_blends`](docs/schema.md#galah_dr4_gaia_dr4_blends) | 620,240 | 34 | Blends: one row per (GALAH star, DR4 neighbour within 5 arcsec) |
+| [`galah_dr4_gaia_dr4_blends`](docs/schema.md#galah_dr4_gaia_dr4_blends) | 620,243 | 34 | Blends: one row per (GALAH star, DR4 neighbour within 5 arcsec) |
 | [`galah_dr4_gaia_dr4_table_counts`](docs/schema.md#galah_dr4_gaia_dr4_table_counts) | 917,588 | 43 | Counts: one row per GALAH spectrum, rows in each extracted Gaia DR4 table |
+| [`galah_dr4_allstar_gaiadr4`](docs/schema.md#galah_dr4_allstar_gaiadr4) | 917,588 | 284 | GALAH DR4 allstar (240705) with Gaia DR4: Gaia DR3 values (G, BP-RP, RUWE, parallax, RV) replaced by those of the Gaia DR4 counterpart, plus Gaia DR4 astrometry, RV statistics and non-single-star information. Match details: galah_dr4_gaia_dr4_match. Full Gaia DR4 tables: tables/. |
 
 ### `galah_dr4_gaia_dr4_match` (917,588 rows)
 
@@ -227,67 +228,51 @@ Generated from the files by `scripts/schema_doc.py`; every column of every produ
 | `sobject_id` | int64 | GALAH DR4 spectrum identifier (allstar); primary key |
 | `tmass_id` | string | 2MASS designation from the GALAH allstar file ('VESTA' / 'Checked_No_2MASS' for the two non-2MASS spectra) |
 | `gaiadr3_source_id` | int64 | Gaia DR3 source_id from the GALAH allstar file (null if none) |
-| `ra` | float64 | GALAH allstar ra [deg]; these are 2MASS positions (epoch ~2000), not Gaia DR3 J2016.0 |
-| `dec` | float64 | GALAH allstar dec [deg]; 2MASS positions (epoch ~2000) |
-| `phot_g_mean_mag` | float64 | Gaia DR3 G from the GALAH allstar file [mag] |
-| `bp_rp` | float64 | Gaia DR3 BP-RP from the GALAH allstar file [mag] |
-| `has_dr3_id` | bool | GALAH row has a Gaia DR3 id |
-| `id_pos_sep_arcmin` | float64 | Distance from GALAH ra/dec to the centre of the DR3 id's level-12 HEALPix cell (source_id >> 35) [arcmin] |
-| `id_far` | bool | id_pos_sep_arcmin > 5 arcmin: DR3 id and GALAH position disagree |
-| `name_ra` | float64 | Right ascension encoded in the 2MASS designation (J2000, truncated) [deg] |
-| `name_dec` | float64 | Declination encoded in the 2MASS designation (J2000, truncated) [deg] |
-| `name_vs_pos_arcsec` | float64 | 2MASS designation position vs GALAH ra/dec [arcsec] |
-| `name_vs_id_arcmin` | float64 | 2MASS designation position vs the DR3 id's HEALPix cell centre [arcmin] |
-| `position_bad_tmass` | bool | id_far, and the 2MASS designation sits on the DR3 id but > 60 arcsec from the GALAH position: GALAH position wrong, id kept |
-| `position_bad` | bool | GALAH position judged wrong (field where >= 80% of rows are id_far, or position_bad_tmass); position not used |
-| `id_bad` | bool | GALAH DR3 id judged wrong (id_far and not position_bad); id not used |
-| `use_id` | bool | DR3 id used for the match (has_dr3_id and not id_bad) |
-| `use_position` | bool | GALAH position usable for the position fallback (not position_bad) |
+| `gaiadr4_source_id` | int64 | Gaia DR4 source_id of the counterpart (null if unmatched). bright_source matches point to bright_source_astrometry |
+| `match_status` | string | matched / matched_with_caveat (match_note has a caveat code) / unmatched (match_note and star_note give the reason) |
+| `match_note` | string | Semicolon-separated codes explaining the match (definitions: README and sidecar match_note_codes); for unmatched stars the reason |
+| `match_flags` | int32 | The match_note codes as a bitmask, e.g. (match_flags & 4) != 0 for close_pair_brighter. Fixed bits: 0 low_confidence, 1 gaiadr4_shared, 2 close_pair_brighter, 3 close_pair_equal, 4 fainter_no_alternative, 5 bright_source_position_only, 6 manual, 7 per_star_note, 8 gaiadr4_duplicate_pair, 9 photometry_on_duplicate_entry, 10 not_in_gaia_source, 11 position_match, 12 galah_position_wrong, 13 galah_dr3_id_wrong, 15 unmatched (bits 0-7 are caveats) |
+| `star_note` | string | Free text per star, '<code>: <text> (<evidence>)' joined with ' \| ': hand-vetted notes (config/xmatch.yaml star_notes), manual and bright_source evidence, the pipeline reason for unmatched stars, wrong GALAH positions / DR3 ids; null otherwise |
+| `match_method` | string | How the counterpart was found: dr3_neighbourhood (DR3 id via ESA's Dr3Neighbourhood), dr4_duplicate_pair (preferred entry of a DR4 duplicate pair at the DR3 position), close_pair_brighter (brighter component of a close pair DR3 did not resolve), position (nearest source within 2 arcsec), manual (by hand), bright_source (bright_source_astrometry), none |
+| `correction` | string | Change made after the DR3-id match (null otherwise): dr4_duplicate_pair_rematch, g_from_duplicate_loser, close_pair_brighter; every examined star is in galah_dr4_gaia_dr4_match_corrections |
+| `low_confidence` | bool | Match flagged: id match not probable_match with \|dmag\| > 0.3 or distance > 100 mas; position/manual match with \|G_GALAH - G_DR4\| > 0.3; corrected rows: best G off by > 0.3 or > 100 mas from DR3 (close_pair_brighter: G only) |
+| `ra` | float64 | GALAH allstar ra [deg]; 2MASS positions (epoch ~2000), not Gaia DR3 J2016.0. Wrong where position_bad: use ra_gaia_dr4 |
+| `dec` | float64 | GALAH allstar dec [deg]; 2MASS positions (epoch ~2000). Wrong where position_bad: use dec_gaia_dr4 |
+| `phot_g_mean_mag_gaia_dr3` | float64 | Gaia DR3 G from the GALAH allstar file [mag] |
+| `bp_rp_gaia_dr3` | float64 | Gaia DR3 BP-RP from the GALAH allstar file [mag] |
+| `id_pos_sep_arcmin` | float64 | Distance from GALAH ra/dec to the centre of the DR3 id's level-12 HEALPix cell (source_id >> 35) [arcmin]; > 5 = the id and the position disagree |
+| `name_vs_pos_arcsec` | float64 | Position encoded in the 2MASS designation (J2000, truncated) vs GALAH ra/dec [arcsec] |
+| `name_vs_id_arcmin` | float64 | Position encoded in the 2MASS designation vs the DR3 id's HEALPix cell centre [arcmin] |
+| `position_bad_tmass` | bool | The 2MASS designation shows GALAH's ra/dec is wrong for this single star: the designation sits on the DR3 id (> 60 arcsec from ra/dec), or on the id-matched DR4 star while ra/dec are > 10 arcsec away; id kept |
+| `position_bad` | bool | GALAH ra/dec judged wrong (25 fields of 2021-04-20/21 where >= 80% of rows disagree with their ids, or position_bad_tmass); never use ra/dec for these rows (docs/galah_position_issue.md) |
+| `id_bad` | bool | GALAH DR3 id judged wrong (far from the GALAH and 2MASS positions, not position_bad); id not used |
 | `n_candidates` | int64 | Number of Dr3Neighbourhood rows (DR4 candidates) for the DR3 id |
 | `n_probable_candidates` | int64 | Of which flagged probable_match by ESA |
-| `gaiadr4_source_id` | int64 | Gaia DR4 source_id of the counterpart (null if unmatched). bright_source matches point to bright_source_astrometry |
-| `match_method` | string | How the counterpart was found: dr3_neighbourhood (DR3 id via ESA's Dr3Neighbourhood), dr4_duplicate_pair (preferred entry of a DR4 duplicate pair at the DR3 position, step 3d), position (nearest source within 2 arcsec), manual (by hand, manual_reason), bright_source (bright_source_astrometry, bright_source_reason), none |
 | `best_is_probable_match` | bool | Dr3Neighbourhood probable_match of the chosen candidate (null unless match_method = dr3_neighbourhood) |
 | `match_angular_distance_mas` | float32 | Dr3Neighbourhood angular_distance of the chosen candidate [mas] (null unless dr3_neighbourhood) |
 | `match_magnitude_difference` | float32 | Dr3Neighbourhood magnitude_difference of the chosen candidate [mag] (null unless dr3_neighbourhood) |
 | `match_pm_propagation` | bool | Dr3Neighbourhood proper_motion_propagation of the chosen candidate (null unless dr3_neighbourhood) |
 | `best_differs_from_nearest` | bool | The chosen candidate is not the nearest Dr3Neighbourhood candidate (null unless dr3_neighbourhood) |
-| `low_confidence` | bool | Match flagged: id match not probable_match with \|dmag\| > 0.3 or distance > 100 mas; position/manual match with \|G_GALAH - G_DR4\| > 0.3; corrected rows: G (with the duplicate's G) off by > 0.3 or > 100 mas from DR3 |
-| `id_candidate_dr4_source_id` | int64 | Best Dr3Neighbourhood candidate of the DR3 id, kept even when not used (id_bad rows, rematched rows) |
-| `manual_reason` | string | Evidence for a manual match (null otherwise) |
-| `pos_centre` | string | Position-match centre: galah (GALAH ra/dec, epoch 2000) or dr3 (DR3 position, J2016.0, for position_bad stars) |
+| `id_candidate_dr4_source_id` | int64 | Best Dr3Neighbourhood candidate of the DR3 id, kept even when not used (id_bad rows, corrected rows) |
+| `pos_centre` | string | Position match: centre used, galah (GALAH ra/dec, epoch 2000) or dr3 (DR3 position, J2016.0, for position_bad stars) |
 | `pos_n_within_radius` | float64 | Position match: DR4 sources within the radius |
 | `pos_nearest_arcsec` | float64 | Position match: separation of the nearest source [arcsec] |
 | `pos_second_arcsec` | float64 | Position match: separation of the second-nearest source [arcsec] |
-| `pos_regions_read` | string | Position match: mirror regions read |
-| `pos_chosen_is_duplicate_loser` | bool | Position match: the nearest source was a DR4 duplication loser and its preferred entry was chosen |
-| `pos_n_duplicate_losers` | float64 | Position match: duplication losers within the radius (skipped) |
-| `pos_duplicate_loser_source_id` | int64 | Position match: the skipped duplication loser of the chosen source |
-| `bright_source_reason` | string | Evidence for a bright_source match (null otherwise) |
-| `unmatched_reason` | string | Pipeline reason for no match (empty if matched); see match_note / star_note for the vetted reason |
-| `dr4_ra` | float64 | DR4 ra of the counterpart (J2017.5) [deg] |
-| `dr4_dec` | float64 | DR4 dec of the counterpart (J2017.5) [deg] |
-| `dr4_pmra` | float64 | DR4 pmra of the counterpart [mas/yr] |
-| `dr4_pmdec` | float64 | DR4 pmdec of the counterpart [mas/yr] |
-| `dr4_parallax` | float64 | DR4 parallax of the counterpart (all_source_astrometry) [mas] |
-| `dr4_phot_g_mean_mag` | float32 | DR4 G of the counterpart [mag] (null for preferred entries without photometry: see dr4_duplicate_loser_phot_g_mean_mag) |
-| `dr4_bp_rp` | float32 | DR4 BP-RP of the counterpart [mag] |
-| `dr4_ruwe` | float32 | DR4 RUWE of the counterpart |
-| `dr4_astrometry_origin` | string | Which DR4 table the counterpart's astrometry comes from (gaia_source astrometry_origin, all_source_astrometry, bright_source_astrometry, ...) |
-| `dr4_in_gaia_source` | bool | Counterpart is in ESA's gaia_source |
+| `pos_n_duplicate_losers` | float64 | Position match: DR4 duplication losers within the radius (skipped in favour of their preferred entry) |
+| `ra_gaia_dr4` | float64 | Gaia DR4 ra of the counterpart (J2017.5) [deg]; use this, not ra, where position_bad |
+| `dec_gaia_dr4` | float64 | Gaia DR4 dec of the counterpart (J2017.5) [deg] |
+| `gaiadr4_in_gaia_source` | bool | Counterpart is in ESA's gaia_source (false: only in all_source / bright_source_astrometry) |
 | `match_sep_arcsec` | float64 | GALAH ra/dec vs the counterpart moved to epoch 2000 with DR4 pm [arcsec] (bright_source: without pm, none published) |
-| `g_diff_galah_minus_dr4` | float64 | phot_g_mean_mag - dr4_phot_g_mean_mag [mag] (GALAH's DR3 G minus DR4 G) |
 | `same_id_as_dr3` | bool | gaiadr4_source_id == gaiadr3_source_id |
-| `dr4_duplicate_loser_source_id` | int64 | DR4 duplication loser (quality_flag bit 3) of the counterpart that carries its photometry, if any |
-| `dr4_duplicate_loser_phot_g_mean_mag` | float64 | G of that duplication loser [mag] |
-| `g_diff_galah_minus_dr4_any` | float64 | phot_g_mean_mag minus the DR4 G that represents the star (the duplication loser's G where it carries the star's light) [mag] |
-| `dr4_n_galah` | int64 | Number of GALAH spectra matched to this DR4 source |
-| `dr4_shared` | bool | dr4_n_galah > 1 |
-| `correction` | string | Step 3d change to this row: dr4_duplicate_pair_rematch or g_from_duplicate_loser (null otherwise); all examined rows are in galah_dr4_gaia_dr4_match_corrections |
-| `dr4_close_companion_source_id` | int64 | For close pairs (match_note close_pair): the other component, within ~0.4 arcsec and brighter in DR4 |
-| `star_note` | string | '<code>: <text>' for stars vetted by hand (config/xmatch.yaml position_match.star_notes); null otherwise |
-| `match_status` | string | matched / matched_with_caveat (match_note has a caveat code) / unmatched (match_note gives the reason) |
-| `match_note` | string | Semicolon-separated codes explaining the match (definitions: sidecar match_note_codes and README); for unmatched stars the reason |
+| `gaiadr4_duplicate_source_id` | int64 | DR4 published this star twice: the other ('duplicate', quality_flag bit 3) entry, whose astrometric_duplicate_source_id is gaiadr4_source_id |
+| `gaiadr4_n_galah` | int64 | Number of GALAH spectra matched to this Gaia DR4 source (> 1: match_note gaiadr4_shared) |
+| `gaiadr4_close_companion_source_id` | int64 | Close pairs (match_note close_pair_brighter / close_pair_equal): the other DR4 component, 0.2-0.4 arcsec away, whose light is also in the GALAH fibre |
+| `close_pair_choice` | string | Close pairs: brighter (linked to the component brighter by > 0.1 mag in DR4 G, which dominates the light) or equal_within_noise (within 0.1 mag: the component at the DR3 position kept) |
+| `close_pair_dg` | float64 | Close pairs: G(companion) - G(counterpart), Gaia DR4 [mag]; > 0.1 for brighter, -0.1..0 for equal_within_noise |
+| `close_pair_sep_arcsec` | float64 | Close pairs: separation of the two DR4 components [arcsec] |
+| `g_gaia_dr4` | float64 | Best Gaia DR4 G of the star [mag]: ESA's gaia_source G of the counterpart, or, when DR4 published the star twice, the brighter entry's all_source G (photometry_source_gaia_dr4). Plot against phot_g_mean_mag_gaia_dr3 |
+| `bp_rp_gaia_dr4` | float64 | Best Gaia DR4 BP-RP of the star [mag], from the same entry as g_gaia_dr4 |
+| `photometry_source_gaia_dr4` | string | Where g_gaia_dr4 / bp_rp_gaia_dr4 come from: gaia_source (counterpart's ESA row), duplicate_entry (gaiadr4_duplicate_source_id, the brighter entry), all_source (counterpart not in gaia_source); null if no DR4 photometry |
 
 <!-- schema:end -->
 
