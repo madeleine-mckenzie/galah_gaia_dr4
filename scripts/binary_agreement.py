@@ -52,7 +52,7 @@ def main():
     d["galah_two_comp"] = d.spec_n_spec_rv_comp_nr_ge2.fillna(0) > 0
     ev = d.binary_evidence.fillna("")
     gaia_terms = ["nss_orbit", "nss_acceleration", "nss_nonlinear_rv", "nss_multiple_orbits", "rvs_orbit", "eclipsing_binary",
-                  "rv_assumed_sb2", "dr4_duplicate_pair"]
+                  "rv_assumed_sb2", "duplicate_pair"]   # dr4_duplicate_pair (before 2026-12-05) / gaiadr4_duplicate_pair
     d["gaia_any"] = np.column_stack([ev.str.contains(t, regex=False) for t in gaia_terms]).any(axis=1)
     st = d.nss_solution_types.fillna("")
     d["gaia_spectro"] = (st.str.contains("SB") | st.str.contains("Spectro") | d.in_rvs_two_body_orbit.fillna(False).astype(bool)

@@ -12,6 +12,9 @@ def load_config(path="config/xmatch.yaml"):
         p = REPO / p
     cfg = yaml.safe_load(p.read_text())
     cfg["_config_path"] = str(p)
+    # test runs: write products elsewhere without touching data/output (inputs are still read from interim_dir)
+    if os.environ.get("XMATCH_OUTPUT_DIR"):
+        cfg["output_dir"] = os.environ["XMATCH_OUTPUT_DIR"]
     return cfg
 
 
@@ -71,7 +74,7 @@ ADDED_COLUMNS = {
     "row_origin": ("unicodeChar", "meta.code",
                    "Where this row comes from: gaia_source (ESA's row); all_source: DR4 duplicate pair (counterpart not "
                    "in gaia_source; values from all_source_* tables, see photometry_source_id); no DR4 counterpart (blank)"),
-    "dr4_duplicate_source_id": ("long", "meta.id.cross",
+    "gaiadr4_duplicate_source_id": ("long", "meta.id.cross",
                                 "Other entry of the DR4 duplicate pair (quality_flag bit 3 'loser'), for row_origin all_source"),
     "photometry_source_id": ("long", "meta.id.cross",
                              "source_id whose all_source_photometry / all_source_rvs values fill this row (the duplicate "
@@ -214,3 +217,48 @@ def tmass_name_pos(names):
             dec = int(d) + int(dm) / 60 + (int(ds) + int(dds) / 10) / 3600
             out[i] = 15 * (int(h) + int(mi) / 60 + (int(s) + int(cs) / 100) / 3600), (-dec if sg == "-" else dec)
     return out[:, 0], out[:, 1]
+
+
+# 2026-12-05 renames (best-value columns). Products written before then use the old names; scripts that read both
+# (before/after comparisons) call upgrade_columns on what they read.
+OLD_TO_NEW = {"radial_velocity": "radial_velocity_gaia_dr4", "radial_velocity_error": "radial_velocity_error_gaia_dr4",
+              "rv_source": "rv_source_gaia_dr4", "dr4_g_any": "g_gaia_dr4"}
+OLD_RV_SOURCE = {"all_source_rvs.radial_velocity_single": "all_source_rvs", "all_source_rvs (duplicate entry)": "duplicate_entry"}
+
+
+def upgrade_columns(df):
+    """Rename pre-2026-12-05 dynamics/validation column names and rv_source values to the current ones (in place)."""
+    ren = {o: n for o, n in OLD_TO_NEW.items() if o in df.columns and n not in df.columns}
+    df.rename(columns=ren, inplace=True)
+    if "rv_source_gaia_dr4" in df.columns and ren.get("rv_source"):
+        df["rv_source_gaia_dr4"] = df["rv_source_gaia_dr4"].astype(object).replace(OLD_RV_SOURCE)
+    return df
+
+
+# ---- published match table (2026-12-05 column clean-up, user decision) --------------------------------------------
+# Naming: ids and flags about the Gaia DR4 source take a gaiadr4_ prefix (like gaiadr4_source_id); measured Gaia
+# quantities a _gaia_dr4 / _gaia_dr3 suffix (like GALAH's rv_gaia_dr3). xmatch_corrections.py works with the internal
+# names, writes every column to <interim_dir>/match_full.parquet (diagnostic scripts read that) and publishes the
+# renamed table without MATCH_DROP.
+MATCH_RENAME = {"phot_g_mean_mag": "phot_g_mean_mag_gaia_dr3", "bp_rp": "bp_rp_gaia_dr3",
+                "dr4_ra": "ra_gaia_dr4", "dr4_dec": "dec_gaia_dr4", "dr4_in_gaia_source": "gaiadr4_in_gaia_source",
+                "dr4_duplicate_loser_source_id": "gaiadr4_duplicate_source_id",
+                "dr4_close_companion_source_id": "gaiadr4_close_companion_source_id", "dr4_n_galah": "gaiadr4_n_galah"}
+MATCH_DROP = [  # derivable or constant (checked on all 917,588 rows, 2026-12-05) ...
+              "has_dr3_id", "id_far", "use_id", "use_position", "dr4_shared", "pos_chosen_is_duplicate_loser",
+              "pos_duplicate_loser_source_id", "pos_regions_read", "name_ra", "name_dec", "g_diff_galah_minus_dr4",
+              "g_diff_galah_minus_dr4_any", "dr4_duplicate_loser_phot_g_mean_mag",
+              # ... merged into star_note ...
+              "manual_reason", "bright_source_reason", "unmatched_reason",
+              # ... or in the dynamics table (astrometry; ESA's raw photometry as raw_phot_g_mean_mag / raw_bp_rp)
+              "dr4_pmra", "dr4_pmdec", "dr4_parallax", "dr4_ruwe", "dr4_astrometry_origin", "dr4_phot_g_mean_mag", "dr4_bp_rp"]
+# match_flags: bit -> match_note code. Fixed: never renumber, only add.
+MATCH_FLAG_BITS = {0: "low_confidence", 1: "gaiadr4_shared", 2: "close_pair_brighter", 3: "close_pair_equal",
+                   4: "fainter_no_alternative", 5: "bright_source_position_only", 6: "manual", 7: "per_star_note",
+                   8: "gaiadr4_duplicate_pair", 9: "photometry_on_duplicate_entry", 10: "not_in_gaia_source",
+                   11: "position_match", 12: "galah_position_wrong", 13: "galah_dr3_id_wrong", 15: "unmatched"}
+
+
+def match_full_path(cfg):
+    """Every column of the match table under its internal name (interim; for diagnostics, not shipped)."""
+    return path(cfg["interim_dir"]) / "match_full.parquet"

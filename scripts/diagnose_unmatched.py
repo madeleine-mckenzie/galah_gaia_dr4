@@ -10,7 +10,7 @@ Usage: python scripts/diagnose_unmatched.py [--radius 5]
 import argparse
 import numpy as np, pandas as pd, pyarrow as pa, pyarrow.compute as pc, pyarrow.dataset as ds
 from galah_dr4x import dr3_mirror as D3, dr4_mirror as M
-from galah_dr4x.common import REPO, load_config, path, read_parquet_pd
+from galah_dr4x.common import match_full_path, REPO, load_config, path, read_parquet_pd
 
 
 def sep_arcsec(ra1, de1, ra2, de2):
@@ -26,7 +26,7 @@ def main():
     cfg = load_config(a.config)
     pm = cfg["position_match"]
     root = M.root(cfg["dr4_root"])
-    m = read_parquet_pd(path(cfg["output_dir"]) / "galah_dr4_gaia_dr4_match.parquet")
+    m = read_parquet_pd(match_full_path(cfg))
     u = m[m.gaiadr4_source_id.isna()].copy()
     ids = u.gaiadr3_source_id.dropna().astype("int64").to_numpy()
     d3 = D3.fetch(ids, ["ra", "dec", "pmra", "pmdec", "phot_g_mean_mag"]) if len(ids) else pd.DataFrame()

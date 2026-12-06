@@ -12,7 +12,7 @@ pairs, reports/xmatch/no_candidate.md) that are only in all_source. For them thi
 Counterparts in Bright_stars/BrightSourceAstrometry (match_method bright_source: Aldebaran, Arcturus) get a row
 with the bright_source_astrometry columns of the same name (position, ref_epoch; that table has no photometry).
 The GALAH spectra without a DR4 counterpart get a row with only sobject_id.
-Added columns: row_origin, dr4_duplicate_source_id, photometry_source_id (descriptions in common.ADDED_COLUMNS).
+Added columns: row_origin, gaiadr4_duplicate_source_id, photometry_source_id (descriptions in common.ADDED_COLUMNS).
 Idempotent: earlier filled rows are removed first.
 
 Usage: python scripts/gaia_source_fill.py
@@ -25,7 +25,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 from galah_dr4x.common import fix_votable_meta, git_state, load_config, path, read_parquet_pd  # noqa: E402
 from galah_dr4x import dr4_mirror  # noqa: E402
 
-NEW = ["row_origin", "dr4_duplicate_source_id", "photometry_source_id"]
+NEW = ["row_origin", "gaiadr4_duplicate_source_id", "photometry_source_id"]
 ORIGIN_GS, ORIGIN_AS, ORIGIN_NONE = "gaia_source", "all_source: DR4 duplicate pair", "no DR4 counterpart"
 ORIGIN_BRIGHT = "bright_source_astrometry"
 
@@ -42,8 +42,10 @@ def main():
     esa_md = gs.schema.metadata
     n_esa = gs.num_rows
     m = read_parquet_pd(out / "galah_dr4_gaia_dr4_match.parquet",
-                        columns=["sobject_id", "gaiadr4_source_id", "match_method", "dr4_in_gaia_source",
-                                 "dr4_duplicate_loser_source_id", "dr4_duplicate_loser_phot_g_mean_mag"])
+                        columns=["sobject_id", "gaiadr4_source_id", "match_method", "gaiadr4_in_gaia_source",
+                                 "gaiadr4_duplicate_source_id", "g_gaia_dr4", "photometry_source_gaia_dr4"]
+                        ).rename(columns={"gaiadr4_in_gaia_source": "dr4_in_gaia_source",
+                                          "gaiadr4_duplicate_source_id": "dr4_duplicate_loser_source_id"})
     in_gs = set(gs["sobject_id"].to_pylist())
     isb = (m.match_method == "bright_source").to_numpy(bool)
     add = m[m.gaiadr4_source_id.notna() & ~m.sobject_id.isin(in_gs) & ~isb].copy()
@@ -103,13 +105,15 @@ def main():
         fill(d.drop(columns=[c for c in ["solution_id", "designation"] if c in d.columns]).reset_index(drop=True),
              f"{tname} (duplicate entry, mirror)")
         print(f"{tname}: {d.index.notna().sum()} of {len(add)} duplicate/preferred entries found")
-    # check: G of the filled row equals the match table's duplicate G where there is a duplicate
+    # check: G of the filled row equals the match table's best G (duplicate entry) where there is a duplicate
     has_dup = add.dr4_duplicate_loser_source_id.notna().to_numpy()
     g = pd.to_numeric(rows["phot_g_mean_mag"], errors="coerce").to_numpy()
-    gd = add.dr4_duplicate_loser_phot_g_mean_mag.to_numpy(float)
+    # the match table's best G (g_gaia_dr4) is the duplicate entry's for these: the preferred entry has no photometry
+    gd = add.g_gaia_dr4.to_numpy(float)
+    assert (add.photometry_source_gaia_dr4[has_dup] == "duplicate_entry").all(), "best photometry not from the duplicate entry"
     assert np.allclose(g[has_dup], gd[has_dup], equal_nan=True, atol=1e-5), "duplicate G mismatch"
     rows["row_origin"] = ORIGIN_AS
-    rows["dr4_duplicate_source_id"] = pd.Series([None if x is pd.NA else int(x) for x in add.dr4_duplicate_loser_source_id],
+    rows["gaiadr4_duplicate_source_id"] = pd.Series([None if x is pd.NA else int(x) for x in add.dr4_duplicate_loser_source_id],
                                                 index=rows.index, dtype=object)
 
     blank = pd.DataFrame({c: pd.Series([None] * len(none), dtype=object) for c in cols + NEW})
@@ -137,7 +141,7 @@ def main():
     lead = ["sobject_id", "gaiadr4_source_id", "galah_role"]
     order = lead + NEW + [c for c in cols if c not in lead]
     esa = gs.append_column("row_origin", pa.array([ORIGIN_GS] * n_esa, pa.string())) \
-            .append_column("dr4_duplicate_source_id", pa.nulls(n_esa, pa.int64())) \
+            .append_column("gaiadr4_duplicate_source_id", pa.nulls(n_esa, pa.int64())) \
             .append_column("photometry_source_id", pa.nulls(n_esa, pa.int64())).select(order)
     schema = pa.schema([esa.schema.field(c).remove_metadata() for c in order])
     # build each column from Python objects (no pandas concat: it would turn int64 id columns into float64

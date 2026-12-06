@@ -9,7 +9,7 @@ import numpy as np, pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from galah_dr4x.common import REPO, load_config, path, git_state
+from galah_dr4x.common import upgrade_columns, REPO, load_config, path, git_state
 
 import importlib.util
 _spec = importlib.util.spec_from_file_location("xr", REPO / "scripts/xmatch_report.py")
@@ -27,7 +27,8 @@ def md(df, n=None, idx=False):
 def main():
     gv = load_config("config/galah_validation.yaml"); gdir = path(gv["interim_dir"])
     od = REPO / "reports/validation"; fd = od / "figs"; fd.mkdir(parents=True, exist_ok=True)
-    B = pd.read_parquet(gdir / "validation_before.parquet"); A = pd.read_parquet(gdir / "validation_after.parquet")
+    B = upgrade_columns(pd.read_parquet(gdir / "validation_before.parquet"))
+    A = upgrade_columns(pd.read_parquet(gdir / "validation_after.parquet"))
     jb = json.loads(open(gdir / "validation_before.parquet.json").read()); ja = json.loads(open(gdir / "validation_after.parquet.json").read())
     mb, ma = B[B.gaiadr4_source_id.notna()], A[A.gaiadr4_source_id.notna()]
 
@@ -39,10 +40,10 @@ def main():
     # ---- fig 1: GALAH - DR4 RV by rv_source, before vs after --------------------------------------------
     fig, ax = plt.subplots(figsize=(6.4, 3.8))
     bins = np.linspace(-300, 300, 121)
-    for x, col, lab, kw in [(ma[ma.rv_source == "gaia_source"].drv, C1, "gaia_source RV", dict(alpha=0.9)),
-                            (mb[mb.rv_source == "all_source_rvs.radial_velocity_single"].drv, C2,
+    for x, col, lab, kw in [(ma[ma.rv_source_gaia_dr4 == "gaia_source"].drv, C1, "gaia_source RV", dict(alpha=0.9)),
+                            (mb[mb.rv_source_gaia_dr4 == "all_source_rvs"].drv, C2,
                              "radial_velocity_single, invalid (filled before the fix)", dict(histtype="step", lw=2)),
-                            (ma[ma.rv_source == "all_source_rvs.radial_velocity_single"].drv, C3,
+                            (ma[ma.rv_source_gaia_dr4 == "all_source_rvs"].drv, C3,
                              "radial_velocity_single, valid (after)", dict(histtype="step", lw=2))]:
         if len(x.dropna()):
             ax.hist(x.dropna().clip(-300, 300), bins=bins, color=col, label=f"{lab} ({x.notna().sum():,})", log=True, **kw)
@@ -61,9 +62,9 @@ def main():
                        linewidth=0.3, label="corrected stars", zorder=3)
         else:
             gb = B.set_index("sobject_id").loc[A.sobject_id[corr]]
-            ax.scatter(gb.dr4_g_any, np.log10(gb.galah_snr_px_ccd3.clip(lower=1)), s=9, color=C2, edgecolor="white", linewidth=0.3,
+            ax.scatter(gb.g_gaia_dr4, np.log10(gb.galah_snr_px_ccd3.clip(lower=1)), s=9, color=C2, edgecolor="white", linewidth=0.3,
                        label="corrected stars, old counterpart G", zorder=3)
-            ax.scatter(A.loc[corr, "dr4_g_any"], np.log10(A.loc[corr, "galah_snr_px_ccd3"].clip(lower=1)), s=9, color=C1,
+            ax.scatter(A.loc[corr, "g_gaia_dr4"], np.log10(A.loc[corr, "galah_snr_px_ccd3"].clip(lower=1)), s=9, color=C1,
                        edgecolor="white", linewidth=0.3, label="corrected stars, new G", zorder=3)
         ax.set_xlabel("G"); ax.set_title(title); ax.legend(fontsize=7.5, loc="lower left")
     axs[0].set_ylabel("log10 SNR per pixel (CCD3)")
@@ -72,19 +73,25 @@ def main():
     # ---- fig 3: magnitude limit ---------------------------------------------------------------------------
     fig, ax = plt.subplots(figsize=(5.6, 4))
     for d_, col, lab in [(mb, C2, "before"), (ma, C1, "after")]:
-        ax.hist(d_.dr4_g_any.dropna(), bins=np.linspace(4, 21, 86), histtype="step", lw=2, color=col, log=True, label=lab)
+        ax.hist(d_.g_gaia_dr4.dropna(), bins=np.linspace(4, 21, 86), histtype="step", lw=2, color=col, log=True, label=lab)
     ax.axvline(gv["g_too_faint"], color=GREY, lw=1); ax.set_xlabel("DR4 counterpart G (or its duplicate entry's)")
     ax.set_ylabel("stars"); ax.legend(); ax.set_title("GALAH targets ~V < 14")
     fig.savefig(fd / "03_dr4_g.png", bbox_inches="tight"); plt.close(fig)
 
     three = pd.crosstab(ma.rv_three_way, ma.rv_bad & ma.galah_rv_clean).rename(columns={False: "dRV ok or GALAH flagged", True: "rv_bad, clean GALAH RV"})
     # validity of the single RVs: by rv_invalid_reason, how far from GALAH
-    inv = mb[mb.rv_source == "all_source_rvs.radial_velocity_single"]
+    inv = mb[mb.rv_source_gaia_dr4 == "all_source_rvs"]
     vp = ma.galah_v_est
     cand = ma[ma.mismatch_candidate].sort_values("suspect_reasons")
     ccols = ["sobject_id", "tmass_id", "gaiadr4_source_id", "match_method", "correction", "suspect_reasons", "galah_phot_g_mean_mag",
-             "dr4_g_any", "drv", "rv_three_way", "galah_parallax", "parallax", "galah_logg", "dr4_abs_g"]
+             "g_gaia_dr4", "drv", "rv_three_way", "galah_parallax", "parallax", "galah_logg", "dr4_abs_g"]
     cand.to_csv(od / "mismatch_candidates.csv", index=False)
+    t34 = pd.read_csv(od / "dr3_vs_dr4.csv").set_index("quantity").T
+    dr3dr4 = t34.to_markdown(floatfmt=".4g")
+    graw = pd.read_csv(od / "galah_vs_raw_dr3.csv")
+    galraw = graw.to_markdown(index=False, floatfmt=".4g")
+    plx_off = float(graw.set_index("column").loc["parallax", "median allstar - raw DR3"])
+    n_idbad = int(pd.read_parquet(path(load_config()["output_dir"]) / "galah_dr4_gaia_dr4_match.parquet", columns=["id_bad"]).id_bad.sum())
     txt = f"""# Validation against GALAH's own measurements
 
 Generated by `scripts/validation_report.py` (git {git_state()['commit'][:7]}) from `validate_galah.py` runs on the products
@@ -127,7 +134,7 @@ after the fix:
 {md(src_a, idx=True)}
 
 The invalid `radial_velocity_single` values filled before the fix: median |RV(GALAH) - RV| {inv.drv.abs().median():.1f} km/s
-(gaia_source RVs: {mb[mb.rv_source == 'gaia_source'].drv.abs().median():.2f}); {(inv.drv.abs() > gv['rv_bad_kms']).mean():.0%} differ by > {gv['rv_bad_kms']} km/s.
+(gaia_source RVs: {mb[mb.rv_source_gaia_dr4 == 'gaia_source'].drv.abs().median():.2f}); {(inv.drv.abs() > gv['rv_bad_kms']).mean():.0%} differ by > {gv['rv_bad_kms']} km/s.
 So "invalid" does not always mean "wrong", but they are far worse than the valid ones; they are no longer used.
 
 Three-way comparison with the Gaia DR3 RV (after):
@@ -147,7 +154,25 @@ counterpart.
 ![](figs/03_dr4_g.png)
 
 GALAH V estimated from G and BP-RP (Riello et al. 2021): {(vp < gv['v_limit']).mean():.1%} of matched stars have V < {gv['v_limit']:g};
-counterparts with G > {gv['g_too_faint']}: {int((mb.dr4_g_any > gv['g_too_faint']).sum())} before, {int((ma.dr4_g_any > gv['g_too_faint']).sum())} after.
+counterparts with G > {gv['g_too_faint']}: {int((mb.g_gaia_dr4 > gv['g_too_faint']).sum())} before, {int((ma.g_gaia_dr4 > gv['g_too_faint']).sum())} after.
+
+## Gaia DR3 vs Gaia DR4: G, BP-RP, RUWE, parallax
+![](figs/04_dr3_vs_dr4.png)
+
+`scripts/dr3_vs_dr4.py`. DR3: raw Gaia DR3 gaia_source values of GALAH's DR3 id (KIPAC DR3 mirror,
+`scripts/fetch_dr3_raw.py`). DR4: the best values of this crossmatch (`g_gaia_dr4`, `bp_rp_gaia_dr4`; `ruwe` and
+`parallax` as in the dynamics table). Matched stars; the {n_idbad} spectra with a wrong GALAH DR3 id are left out.
+"robust sigma" = 1.4826 x MAD of the difference. For parallax the histogram is in units of the combined error.
+
+{dr3dr4}
+
+**GALAH allstar's own Gaia DR3 columns vs raw DR3.** G, BP-RP and RUWE are DR3's values; **`parallax` is not**: it is
+larger than raw DR3 by a median {plx_off:+.3f} mas, consistent with the Lindegren et al. (2021) parallax zero-point
+correction. So compare GALAH's `parallax` with Gaia DR4 only after allowing for that offset (DR4 parallaxes in our
+products are ESA's, uncorrected), and note that the publication catalogue's `parallax` (DR4, uncorrected) replaces a
+corrected value.
+
+{galraw}
 
 ## Mismatch candidates (first 40)
 {md(cand[ccols], 40)}

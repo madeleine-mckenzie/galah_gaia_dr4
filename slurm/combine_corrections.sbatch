@@ -5,7 +5,7 @@
 #SBATCH -p kipac,hns          # either partition, whichever starts first (KIPAC_PARTITION.md)
 #SBATCH -J xm_combine
 #SBATCH -c 2
-#SBATCH --mem=32G
+#SBATCH --mem=48G          # corrections peaked at 33.5 GB RSS (2026-12-05)
 #SBATCH -t 01:00:00
 #SBATCH -o logs/%x-%j.out
 set -euo pipefail

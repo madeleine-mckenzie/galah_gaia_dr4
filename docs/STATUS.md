@@ -1,25 +1,26 @@
-# Status (2026-12-05, production release on branch xmatch-plume-rv-fixes)
+# Status (2026-12-05, follow-up release on branch followups-dup-best-values)
 
 Read `/etc/agents/AGENTS.md` (and the topic files it names) at the start of every session on Sherlock,
 including after resuming from a summary.
 
-## State: production run complete, checked and delivered (2026-12-05)
+## State: production run complete, checked and delivered (2026-12-05, commit c8fc105)
 - Summary for users: `reports/TLDR.md`. Every column: `docs/schema.md` (and README "Table schema").
 - Goal (user): publish on the GALAH webpage as the updated catalogue; every star matched or with a vetted reason.
   User signs off alone.
-- Match: 917,585 of 917,588 (916,979 Dr3Neighbourhood, 401 position, 202 dr4_duplicate_pair, 2 bright_source,
-  1 manual); 3 unmatched with vetted reasons (Vesta, α Cen, Checked_No_2MASS). `match_status`: 915,784 matched,
-  1,801 matched_with_caveat, 3 unmatched. No shared counterparts.
-- Corrections (step 3d, `xmatch_corrections.py`): 1,331 examined, 202 rematched, 384 loser G recorded, 301 close
-  pairs, 444 no alternative; `galah_dr4_gaia_dr4_match_corrections`.
-- RV fill: only valid `radial_velocity_single` (564); the 19,289 earlier fills were all invalid.
-- GALAH validation (allstar/allspec 240705 in `data/raw/galah/`): published `galah_dr4_gaia_dr4_galah_validation`;
-  53 mismatch candidates, all examined in the mirror and explained (`reports/validation/`, `reports/TLDR.md`).
-- `scripts/final_checks.py`: **85/85 passed**. Products copied to `~/galah_gaia_dr4_output/`; FITS copies in
-  `$SCRATCH/galah_gaia_dr4/output_fits/` (`slurm/fits_copies.sh`).
-- 42 DR4 tables in `tables/` (`bright_source_astrometry` is new: 2 rows).
-- Neighbours / blends: 31,520 `possible_blend` stars.
-- Backup of the pre-fix products: `data/interim/xmatch/prev_match_b951ac1/`.
+- Match: 917,585 of 917,588 (916,706 Dr3Neighbourhood, 401 position, 273 close_pair_brighter, 202
+  dr4_duplicate_pair, 2 bright_source, 1 manual); 3 unmatched with vetted reasons (Vesta, α Cen, Checked_No_2MASS).
+  `match_status`: 915,784 matched, 1,801 matched_with_caveat, 3 unmatched. No shared counterparts.
+- Corrections (`xmatch_corrections.py`): 1,331 examined: 202 rematched, 384 photometry on the duplicate entry,
+  273 close pairs relinked to the brighter component + 28 kept (≤ 0.1 mag), 444 no alternative.
+- Best values: `g_gaia_dr4` / `bp_rp_gaia_dr4` (977 from the duplicate entry), `radial_velocity_gaia_dr4`
+  (893,355 gaia_source + 893 duplicate entry). `position_bad` 7,414.
+- GALAH validation: 45 mismatch candidates (all among the 53 examined before; 8 close pairs dropped out).
+- `scripts/final_checks.py`: **99/99 passed** (deliver job 54872699). Products copied to `~/galah_gaia_dr4_output/`;
+  FITS copies of all 8 products + 42 tables in `$SCRATCH/galah_gaia_dr4/output_fits/` (13 GB; fits job 54872700,
+  validation table redone in 54902981 after the bytes fix in `tables_to_fits.py`; publication FITS check 5/5 PASS).
+- Publication catalogue `galah_dr4_allstar_gaiadr4` (917,588 x 284) now built by `validate.sbatch`.
+- 42 DR4 tables in `tables/`; 31,522 `possible_blend` stars.
+- Backup of the pre-fix products: `data/interim/xmatch/prev_match_b951ac1/`. (Session test output deleted by the user, 2026-12-06.)
 
 ## Pipeline (order; all job scripts in slurm/)
 Everything after the region scans: `bash slurm/production.sh` (login node; submits the chain below with afterok
@@ -46,6 +47,18 @@ mapping in tables_extract.py: task = index of region in the sorted union of labe
 - CLAUDE.md "Goals" section is still a TODO for the user.
 
 ## Done (history)
+00. 2026-12-05 follow-ups (branch `followups-dup-best-values`, user brief after PR #1):
+   - Diagnosis (`scripts/explore/check_followups.py`, log in `data/interim/xmatch/galah/followups_check.log`):
+     the 384 duplicate-entry stars' DR4 astrometry vs DR3 and vs the duplicate entry; the duplicate entry carries
+     BP/RP for 383 and a valid single RV for 327.
+   - Close pairs: 273 relinked to the brighter component (`close_pair_brighter`), 28 within 0.1 mag kept
+     (`close_pair_equal`); transit counts show two real stars (`scripts/explore/check_close_pair_transits.py`).
+   - Best values: `g_gaia_dr4` / `bp_rp_gaia_dr4` (match + dynamics; brighter entry of a duplicate pair, 977 stars),
+     `radial_velocity_gaia_dr4` (dynamics); ESA's values as `raw_*`. `tables/` unchanged.
+   - GALAH positions: 5 more stars (10-30") `position_bad`; April-2021 offsets explained as precession to equinox
+     J1984.0 (`docs/galah_position_issue.md`, for the GALAH team).
+   - Columns: `gaiadr4_` / `_gaia_dr4` naming, `match_flags` bitmask, enriched `star_note`; internal diagnostics in
+     `data/interim/xmatch/match_full.parquet`. Publication catalogue added to the chain and checked.
 0. 2026-12-05 fixes (user brief): faint-counterpart plume (DR4 duplicate pairs at the DR3 position), invalid RV
    fill, possible_blend nulls (SEA components), README notes on BP-RP and DR3 RUWE for blends; GALAH allstar/allspec
    validation; 2MASS-designation arbitration (2 G~6-7 stars had wrong GALAH positions); bright_source matches;
@@ -97,4 +110,6 @@ mapping in tables_extract.py: task = index of region in the sorted union of labe
   non-null column or fillna first.
 - Adding a stage that writes outputs: final_checks compares the commits recorded by products, so don't commit
   between the stages of one production run.
+- FITS string columns: build them as bytes, not numpy unicode (4 bytes/char): a 3,295-char column of 917k rows
+  is 12 GB as unicode and made the FITS job thrash (`tables_to_fits.str_bytes`).
 - Node.js for the dataviz palette validator: `module load devel nodejs/24.13.0`.

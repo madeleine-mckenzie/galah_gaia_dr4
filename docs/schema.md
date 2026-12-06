@@ -6,112 +6,100 @@ Every product has one row per GALAH spectrum unless stated; join on `sobject_id`
 
 ## `galah_dr4_gaia_dr4_match`
 
-Match table: one row per GALAH DR4 spectrum (917,588). 917,588 rows, 64 columns.
+Match table: one row per GALAH DR4 spectrum (917,588). 917,588 rows, 48 columns.
 
 | column | type | description |
 |---|---|---|
 | `sobject_id` | int64 | GALAH DR4 spectrum identifier (allstar); primary key |
 | `tmass_id` | string | 2MASS designation from the GALAH allstar file ('VESTA' / 'Checked_No_2MASS' for the two non-2MASS spectra) |
 | `gaiadr3_source_id` | int64 | Gaia DR3 source_id from the GALAH allstar file (null if none) |
-| `ra` | float64 | GALAH allstar ra [deg]; these are 2MASS positions (epoch ~2000), not Gaia DR3 J2016.0 |
-| `dec` | float64 | GALAH allstar dec [deg]; 2MASS positions (epoch ~2000) |
-| `phot_g_mean_mag` | float64 | Gaia DR3 G from the GALAH allstar file [mag] |
-| `bp_rp` | float64 | Gaia DR3 BP-RP from the GALAH allstar file [mag] |
-| `has_dr3_id` | bool | GALAH row has a Gaia DR3 id |
-| `id_pos_sep_arcmin` | float64 | Distance from GALAH ra/dec to the centre of the DR3 id's level-12 HEALPix cell (source_id >> 35) [arcmin] |
-| `id_far` | bool | id_pos_sep_arcmin > 5 arcmin: DR3 id and GALAH position disagree |
-| `name_ra` | float64 | Right ascension encoded in the 2MASS designation (J2000, truncated) [deg] |
-| `name_dec` | float64 | Declination encoded in the 2MASS designation (J2000, truncated) [deg] |
-| `name_vs_pos_arcsec` | float64 | 2MASS designation position vs GALAH ra/dec [arcsec] |
-| `name_vs_id_arcmin` | float64 | 2MASS designation position vs the DR3 id's HEALPix cell centre [arcmin] |
-| `position_bad_tmass` | bool | id_far, and the 2MASS designation sits on the DR3 id but > 60 arcsec from the GALAH position: GALAH position wrong, id kept |
-| `position_bad` | bool | GALAH position judged wrong (field where >= 80% of rows are id_far, or position_bad_tmass); position not used |
-| `id_bad` | bool | GALAH DR3 id judged wrong (id_far and not position_bad); id not used |
-| `use_id` | bool | DR3 id used for the match (has_dr3_id and not id_bad) |
-| `use_position` | bool | GALAH position usable for the position fallback (not position_bad) |
+| `gaiadr4_source_id` | int64 | Gaia DR4 source_id of the counterpart (null if unmatched). bright_source matches point to bright_source_astrometry |
+| `match_status` | string | matched / matched_with_caveat (match_note has a caveat code) / unmatched (match_note and star_note give the reason) |
+| `match_note` | string | Semicolon-separated codes explaining the match (definitions: README and sidecar match_note_codes); for unmatched stars the reason |
+| `match_flags` | int32 | The match_note codes as a bitmask, e.g. (match_flags & 4) != 0 for close_pair_brighter. Fixed bits: 0 low_confidence, 1 gaiadr4_shared, 2 close_pair_brighter, 3 close_pair_equal, 4 fainter_no_alternative, 5 bright_source_position_only, 6 manual, 7 per_star_note, 8 gaiadr4_duplicate_pair, 9 photometry_on_duplicate_entry, 10 not_in_gaia_source, 11 position_match, 12 galah_position_wrong, 13 galah_dr3_id_wrong, 15 unmatched (bits 0-7 are caveats) |
+| `star_note` | string | Free text per star, '<code>: <text> (<evidence>)' joined with ' \| ': hand-vetted notes (config/xmatch.yaml star_notes), manual and bright_source evidence, the pipeline reason for unmatched stars, wrong GALAH positions / DR3 ids; null otherwise |
+| `match_method` | string | How the counterpart was found: dr3_neighbourhood (DR3 id via ESA's Dr3Neighbourhood), dr4_duplicate_pair (preferred entry of a DR4 duplicate pair at the DR3 position), close_pair_brighter (brighter component of a close pair DR3 did not resolve), position (nearest source within 2 arcsec), manual (by hand), bright_source (bright_source_astrometry), none |
+| `correction` | string | Change made after the DR3-id match (null otherwise): dr4_duplicate_pair_rematch, g_from_duplicate_loser, close_pair_brighter; every examined star is in galah_dr4_gaia_dr4_match_corrections |
+| `low_confidence` | bool | Match flagged: id match not probable_match with \|dmag\| > 0.3 or distance > 100 mas; position/manual match with \|G_GALAH - G_DR4\| > 0.3; corrected rows: best G off by > 0.3 or > 100 mas from DR3 (close_pair_brighter: G only) |
+| `ra` | float64 | GALAH allstar ra [deg]; 2MASS positions (epoch ~2000), not Gaia DR3 J2016.0. Wrong where position_bad: use ra_gaia_dr4 |
+| `dec` | float64 | GALAH allstar dec [deg]; 2MASS positions (epoch ~2000). Wrong where position_bad: use dec_gaia_dr4 |
+| `phot_g_mean_mag_gaia_dr3` | float64 | Gaia DR3 G from the GALAH allstar file [mag] |
+| `bp_rp_gaia_dr3` | float64 | Gaia DR3 BP-RP from the GALAH allstar file [mag] |
+| `id_pos_sep_arcmin` | float64 | Distance from GALAH ra/dec to the centre of the DR3 id's level-12 HEALPix cell (source_id >> 35) [arcmin]; > 5 = the id and the position disagree |
+| `name_vs_pos_arcsec` | float64 | Position encoded in the 2MASS designation (J2000, truncated) vs GALAH ra/dec [arcsec] |
+| `name_vs_id_arcmin` | float64 | Position encoded in the 2MASS designation vs the DR3 id's HEALPix cell centre [arcmin] |
+| `position_bad_tmass` | bool | The 2MASS designation shows GALAH's ra/dec is wrong for this single star: the designation sits on the DR3 id (> 60 arcsec from ra/dec), or on the id-matched DR4 star while ra/dec are > 10 arcsec away; id kept |
+| `position_bad` | bool | GALAH ra/dec judged wrong (25 fields of 2021-04-20/21 where >= 80% of rows disagree with their ids, or position_bad_tmass); never use ra/dec for these rows (docs/galah_position_issue.md) |
+| `id_bad` | bool | GALAH DR3 id judged wrong (far from the GALAH and 2MASS positions, not position_bad); id not used |
 | `n_candidates` | int64 | Number of Dr3Neighbourhood rows (DR4 candidates) for the DR3 id |
 | `n_probable_candidates` | int64 | Of which flagged probable_match by ESA |
-| `gaiadr4_source_id` | int64 | Gaia DR4 source_id of the counterpart (null if unmatched). bright_source matches point to bright_source_astrometry |
-| `match_method` | string | How the counterpart was found: dr3_neighbourhood (DR3 id via ESA's Dr3Neighbourhood), dr4_duplicate_pair (preferred entry of a DR4 duplicate pair at the DR3 position, step 3d), position (nearest source within 2 arcsec), manual (by hand, manual_reason), bright_source (bright_source_astrometry, bright_source_reason), none |
 | `best_is_probable_match` | bool | Dr3Neighbourhood probable_match of the chosen candidate (null unless match_method = dr3_neighbourhood) |
 | `match_angular_distance_mas` | float32 | Dr3Neighbourhood angular_distance of the chosen candidate [mas] (null unless dr3_neighbourhood) |
 | `match_magnitude_difference` | float32 | Dr3Neighbourhood magnitude_difference of the chosen candidate [mag] (null unless dr3_neighbourhood) |
 | `match_pm_propagation` | bool | Dr3Neighbourhood proper_motion_propagation of the chosen candidate (null unless dr3_neighbourhood) |
 | `best_differs_from_nearest` | bool | The chosen candidate is not the nearest Dr3Neighbourhood candidate (null unless dr3_neighbourhood) |
-| `low_confidence` | bool | Match flagged: id match not probable_match with \|dmag\| > 0.3 or distance > 100 mas; position/manual match with \|G_GALAH - G_DR4\| > 0.3; corrected rows: G (with the duplicate's G) off by > 0.3 or > 100 mas from DR3 |
-| `id_candidate_dr4_source_id` | int64 | Best Dr3Neighbourhood candidate of the DR3 id, kept even when not used (id_bad rows, rematched rows) |
-| `manual_reason` | string | Evidence for a manual match (null otherwise) |
-| `pos_centre` | string | Position-match centre: galah (GALAH ra/dec, epoch 2000) or dr3 (DR3 position, J2016.0, for position_bad stars) |
+| `id_candidate_dr4_source_id` | int64 | Best Dr3Neighbourhood candidate of the DR3 id, kept even when not used (id_bad rows, corrected rows) |
+| `pos_centre` | string | Position match: centre used, galah (GALAH ra/dec, epoch 2000) or dr3 (DR3 position, J2016.0, for position_bad stars) |
 | `pos_n_within_radius` | float64 | Position match: DR4 sources within the radius |
 | `pos_nearest_arcsec` | float64 | Position match: separation of the nearest source [arcsec] |
 | `pos_second_arcsec` | float64 | Position match: separation of the second-nearest source [arcsec] |
-| `pos_regions_read` | string | Position match: mirror regions read |
-| `pos_chosen_is_duplicate_loser` | bool | Position match: the nearest source was a DR4 duplication loser and its preferred entry was chosen |
-| `pos_n_duplicate_losers` | float64 | Position match: duplication losers within the radius (skipped) |
-| `pos_duplicate_loser_source_id` | int64 | Position match: the skipped duplication loser of the chosen source |
-| `bright_source_reason` | string | Evidence for a bright_source match (null otherwise) |
-| `unmatched_reason` | string | Pipeline reason for no match (empty if matched); see match_note / star_note for the vetted reason |
-| `dr4_ra` | float64 | DR4 ra of the counterpart (J2017.5) [deg] |
-| `dr4_dec` | float64 | DR4 dec of the counterpart (J2017.5) [deg] |
-| `dr4_pmra` | float64 | DR4 pmra of the counterpart [mas/yr] |
-| `dr4_pmdec` | float64 | DR4 pmdec of the counterpart [mas/yr] |
-| `dr4_parallax` | float64 | DR4 parallax of the counterpart (all_source_astrometry) [mas] |
-| `dr4_phot_g_mean_mag` | float32 | DR4 G of the counterpart [mag] (null for preferred entries without photometry: see dr4_duplicate_loser_phot_g_mean_mag) |
-| `dr4_bp_rp` | float32 | DR4 BP-RP of the counterpart [mag] |
-| `dr4_ruwe` | float32 | DR4 RUWE of the counterpart |
-| `dr4_astrometry_origin` | string | Which DR4 table the counterpart's astrometry comes from (gaia_source astrometry_origin, all_source_astrometry, bright_source_astrometry, ...) |
-| `dr4_in_gaia_source` | bool | Counterpart is in ESA's gaia_source |
+| `pos_n_duplicate_losers` | float64 | Position match: DR4 duplication losers within the radius (skipped in favour of their preferred entry) |
+| `ra_gaia_dr4` | float64 | Gaia DR4 ra of the counterpart (J2017.5) [deg]; use this, not ra, where position_bad |
+| `dec_gaia_dr4` | float64 | Gaia DR4 dec of the counterpart (J2017.5) [deg] |
+| `gaiadr4_in_gaia_source` | bool | Counterpart is in ESA's gaia_source (false: only in all_source / bright_source_astrometry) |
 | `match_sep_arcsec` | float64 | GALAH ra/dec vs the counterpart moved to epoch 2000 with DR4 pm [arcsec] (bright_source: without pm, none published) |
-| `g_diff_galah_minus_dr4` | float64 | phot_g_mean_mag - dr4_phot_g_mean_mag [mag] (GALAH's DR3 G minus DR4 G) |
 | `same_id_as_dr3` | bool | gaiadr4_source_id == gaiadr3_source_id |
-| `dr4_duplicate_loser_source_id` | int64 | DR4 duplication loser (quality_flag bit 3) of the counterpart that carries its photometry, if any |
-| `dr4_duplicate_loser_phot_g_mean_mag` | float64 | G of that duplication loser [mag] |
-| `g_diff_galah_minus_dr4_any` | float64 | phot_g_mean_mag minus the DR4 G that represents the star (the duplication loser's G where it carries the star's light) [mag] |
-| `dr4_n_galah` | int64 | Number of GALAH spectra matched to this DR4 source |
-| `dr4_shared` | bool | dr4_n_galah > 1 |
-| `correction` | string | Step 3d change to this row: dr4_duplicate_pair_rematch or g_from_duplicate_loser (null otherwise); all examined rows are in galah_dr4_gaia_dr4_match_corrections |
-| `dr4_close_companion_source_id` | int64 | For close pairs (match_note close_pair): the other component, within ~0.4 arcsec and brighter in DR4 |
-| `star_note` | string | '<code>: <text>' for stars vetted by hand (config/xmatch.yaml position_match.star_notes); null otherwise |
-| `match_status` | string | matched / matched_with_caveat (match_note has a caveat code) / unmatched (match_note gives the reason) |
-| `match_note` | string | Semicolon-separated codes explaining the match (definitions: sidecar match_note_codes and README); for unmatched stars the reason |
+| `gaiadr4_duplicate_source_id` | int64 | DR4 published this star twice: the other ('duplicate', quality_flag bit 3) entry, whose astrometric_duplicate_source_id is gaiadr4_source_id |
+| `gaiadr4_n_galah` | int64 | Number of GALAH spectra matched to this Gaia DR4 source (> 1: match_note gaiadr4_shared) |
+| `gaiadr4_close_companion_source_id` | int64 | Close pairs (match_note close_pair_brighter / close_pair_equal): the other DR4 component, 0.2-0.4 arcsec away, whose light is also in the GALAH fibre |
+| `close_pair_choice` | string | Close pairs: brighter (linked to the component brighter by > 0.1 mag in DR4 G, which dominates the light) or equal_within_noise (within 0.1 mag: the component at the DR3 position kept) |
+| `close_pair_dg` | float64 | Close pairs: G(companion) - G(counterpart), Gaia DR4 [mag]; > 0.1 for brighter, -0.1..0 for equal_within_noise |
+| `close_pair_sep_arcsec` | float64 | Close pairs: separation of the two DR4 components [arcsec] |
+| `g_gaia_dr4` | float64 | Best Gaia DR4 G of the star [mag]: ESA's gaia_source G of the counterpart, or, when DR4 published the star twice, the brighter entry's all_source G (photometry_source_gaia_dr4). Plot against phot_g_mean_mag_gaia_dr3 |
+| `bp_rp_gaia_dr4` | float64 | Best Gaia DR4 BP-RP of the star [mag], from the same entry as g_gaia_dr4 |
+| `photometry_source_gaia_dr4` | string | Where g_gaia_dr4 / bp_rp_gaia_dr4 come from: gaia_source (counterpart's ESA row), duplicate_entry (gaiadr4_duplicate_source_id, the brighter entry), all_source (counterpart not in gaia_source); null if no DR4 photometry |
 
 ## `galah_dr4_gaia_dr4_match_corrections`
 
-Corrections table: one row per id match examined in step 3d (DR4 G fainter than GALAH G by > 0.3 mag). 1,331 rows, 27 columns.
+Corrections table: one row per id match examined after the DR3-id match (DR4 G fainter than GALAH G by > 0.3 mag). 1,331 rows, 31 columns.
 
 | column | type | description |
 |---|---|---|
 | `sobject_id` | int64 | GALAH DR4 spectrum identifier |
 | `tmass_id` | string | 2MASS designation |
 | `gaiadr3_source_id` | int64 | Gaia DR3 source_id (GALAH) |
-| `correction` | string | Category: dr4_duplicate_pair_rematch (counterpart changed), g_from_duplicate_loser (kept; duplicate carries the G), unchanged_bright_neighbour (close pair, kept), unchanged_no_alternative (kept) |
-| `old_gaiadr4_source_id` | int64 | Counterpart before step 3d |
-| `new_gaiadr4_source_id` | int64 | Counterpart after step 3d (rematches only) |
-| `duplicate_loser_source_id` | int64 | DR4 duplication loser with GALAH-like G |
+| `correction` | string | Category: dr4_duplicate_pair_rematch (counterpart changed to a DR4 duplicate pair), g_from_duplicate_loser (kept; DR4 published the star twice and the duplicate entry carries its photometry), close_pair_brighter (counterpart changed to the brighter component of a close pair), unchanged_bright_neighbour (close pair within 0.1 mag, kept), unchanged_no_alternative (kept) |
+| `old_gaiadr4_source_id` | int64 | Counterpart before the correction |
+| `new_gaiadr4_source_id` | int64 | Counterpart after the correction (changed rows only) |
+| `duplicate_loser_source_id` | int64 | DR4 duplication loser (duplicate entry) with GALAH-like G |
 | `galah_g` | float64 | GALAH (DR3) G [mag] |
-| `old_dr4_phot_g_mean_mag` | float64 | DR4 G of the old counterpart [mag] |
-| `new_dr4_phot_g_mean_mag` | float32 | DR4 G of the new counterpart [mag] (often null: preferred entries carry no photometry) |
-| `duplicate_loser_g` | float64 | G of the duplication loser [mag] |
+| `old_dr4_phot_g_mean_mag` | float64 | Gaia DR4 G (gaia_source) of the old counterpart [mag] |
+| `new_dr4_phot_g_mean_mag` | float32 | Gaia DR4 G of the new counterpart's own entry [mag] (often null: preferred entries of duplicate pairs carry no photometry) |
+| `duplicate_loser_g` | float64 | G of the duplicate entry [mag] |
+| `new_g_gaia_dr4` | float64 | Best Gaia DR4 G of the star after the correction (match table g_gaia_dr4) [mag] |
 | `old_g_diff_galah_minus_dr4` | float64 | galah_g - old_dr4_phot_g_mean_mag [mag] |
-| `new_g_diff_galah_minus_dr4_any` | float64 | g_diff_galah_minus_dr4_any after the correction [mag] |
+| `new_g_diff_galah_minus_dr4` | float64 | galah_g - new_g_gaia_dr4 [mag] |
 | `old_match_angular_distance_mas` | float64 | Dr3Neighbourhood distance of the old counterpart [mas] |
 | `old_sep_dr3_arcsec` | float64 | Old counterpart vs DR3 position at J2016.0 [arcsec] |
-| `loser_sep_dr3_arcsec` | float64 | Duplication loser vs DR3 position at J2016.0 [arcsec] |
+| `loser_sep_dr3_arcsec` | float64 | Duplicate entry vs DR3 position at J2016.0 [arcsec] |
 | `old_low_confidence` | bool | low_confidence before |
 | `new_low_confidence` | bool | low_confidence after |
-| `new_in_gaia_source` | bool | New counterpart in gaia_source |
-| `new_dr4_shared` | bool | New counterpart shared with another GALAH spectrum |
-| `bright_g` | float64 | G of the source with GALAH-like G nearest the DR3 position (unchanged_bright_neighbour) [mag] |
-| `bright_sep_dr3_arcsec` | float64 | Its separation from the DR3 position [arcsec] |
-| `bright_is_duplicate_loser` | bool | It is a duplication loser |
-| `bright_in_gaia_source` | bool | It is in gaia_source |
+| `new_in_gaia_source` | bool | Counterpart after the correction is in gaia_source |
+| `new_dr4_shared` | bool | Counterpart after the correction is shared with another GALAH spectrum |
+| `bright_g` | float64 | Close pairs: all_source G of the other component (the source with GALAH-like G nearest the DR3 position) [mag] |
+| `bright_sep_dr3_arcsec` | float64 | Close pairs: its separation from the DR3 position [arcsec] |
+| `bright_is_duplicate_loser` | bool | Close pairs: it is a duplication loser (then its preferred entry becomes the counterpart) |
+| `bright_in_gaia_source` | bool | Close pairs: it is in gaia_source |
+| `bright_sep_counterpart_arcsec` | float64 | Close pairs: separation from the old counterpart [arcsec] (match table close_pair_sep_arcsec) |
 | `n_pair_candidates` | float64 | Number of duplicate-pair candidates found (rematches) |
-| `bright_source_id` | int64 | Its source_id (= dr4_close_companion_source_id in the match table) |
+| `bright_source_id` | int64 | Close pairs: its source_id |
+| `bright_preferred_source_id` | int64 | Close pairs: its preferred entry (itself unless a duplication loser) |
+| `close_pair_dg` | float64 | old_dr4_phot_g_mean_mag - bright_g [mag]: > close_pair_min_dg (0.1) -> close_pair_brighter |
 | `rule` | string | Rule text for the category |
 
 ## `galah_dr4_gaia_dr4_galah_validation`
 
-GALAH validation: one row per GALAH spectrum; independent checks of the match against GALAH DR4 allstar/allspec (scripts/validate_galah.py; thresholds in config/galah_validation.yaml). 917,588 rows, 88 columns.
+GALAH validation: one row per GALAH spectrum; independent checks of the match against GALAH DR4 allstar/allspec (scripts/validate_galah.py; thresholds in config/galah_validation.yaml). 917,588 rows, 85 columns.
 
 | column | type | description |
 |---|---|---|
@@ -122,13 +110,11 @@ GALAH validation: one row per GALAH spectrum; independent checks of the match ag
 | `match_method` | string | match table match_method |
 | `correction` | string | match table correction |
 | `low_confidence` | bool | match table low_confidence |
-| `dr4_phot_g_mean_mag` | float64 | match table dr4_phot_g_mean_mag [mag] |
-| `dr4_duplicate_loser_phot_g_mean_mag` | float64 | match table dr4_duplicate_loser_phot_g_mean_mag [mag] |
-| `dr4_parallax` | float64 | match table dr4_parallax [mas] |
-| `g_diff_galah_minus_dr4_any` | float64 | match table g_diff_galah_minus_dr4_any [mag] |
+| `g_gaia_dr4` | float64 | Best Gaia DR4 G of the star (match table g_gaia_dr4) [mag] |
 | `same_id_as_dr3` | bool | match table same_id_as_dr3 |
 | `best_is_probable_match` | bool | match table best_is_probable_match |
 | `match_angular_distance_mas` | float32 | match table match_angular_distance_mas [mas] |
+| `photometry_source_gaia_dr4` | string | match table photometry_source_gaia_dr4 |
 | `match_status` | string | match table match_status |
 | `match_note` | string | match table match_note |
 | `star_key` | string | Star key for joining allspec: tmass_id, or 'sobject_id:<id>' for spectra without a 2MASS id |
@@ -166,9 +152,9 @@ GALAH validation: one row per GALAH spectrum; independent checks of the match ag
 | `spec_snr_ccd3_median` | float32 | Per-star statistic over the star's GALAH allspec spectra (scripts/galah_catalogues.py): RV mean / scatter / chi2 / p-value, number of spectra and nights, time span, OR of flag_sp, SNR, number of DR3 ids |
 | `spec_sobject_ids` | string | Per-star statistic over the star's GALAH allspec spectra (scripts/galah_catalogues.py): RV mean / scatter / chi2 / p-value, number of spectra and nights, time span, OR of flag_sp, SNR, number of DR3 ids |
 | `spec_n_dr3_ids` | int64 | Per-star statistic over the star's GALAH allspec spectra (scripts/galah_catalogues.py): RV mean / scatter / chi2 / p-value, number of spectra and nights, time span, OR of flag_sp, SNR, number of DR3 ids |
-| `radial_velocity` | float64 | DR4 RV used (dynamics table) [km/s] |
-| `radial_velocity_error` | float64 | Its error [km/s] |
-| `rv_source` | string | Where the DR4 RV comes from (dynamics table rv_source) |
+| `radial_velocity_gaia_dr4` | float64 | Best Gaia DR4 RV (dynamics table radial_velocity_gaia_dr4) [km/s] |
+| `radial_velocity_error_gaia_dr4` | float64 | Its error [km/s] |
+| `rv_source_gaia_dr4` | string | Where the DR4 RV comes from (dynamics table rv_source_gaia_dr4) |
 | `parallax` | float64 | DR4 parallax used (dynamics table) [mas] |
 | `parallax_error` | float64 | Its error [mas] |
 | `n_binary_evidence` | int16 | dynamics table n_binary_evidence |
@@ -179,8 +165,8 @@ GALAH validation: one row per GALAH spectrum; independent checks of the match ag
 | `galah_rv` | float32 | GALAH RV used in the comparison: weighted mean of the star's good allspec RVs (spec_rv_wmean) if it has any, else allstar rv_comp_1 [km/s] |
 | `galah_rv_err` | float64 | Its uncertainty: median allspec RV error / sqrt(number of RVs), else e_rv_comp_1 [km/s] |
 | `galah_rv_variable` | bool | GALAH RV varies between exposures (>= 2 good RVs, chi2 p < 1e-4 and range > 2 km/s) |
-| `drv` | float64 | galah_rv - radial_velocity [km/s] |
-| `drv_sigma` | float64 | \|drv\| / sqrt(galah_rv_err^2 + radial_velocity_error^2 + 0.5^2) |
+| `drv` | float64 | galah_rv - radial_velocity_gaia_dr4 [km/s] |
+| `drv_sigma` | float64 | \|drv\| / sqrt(galah_rv_err^2 + radial_velocity_error_gaia_dr4^2 + 0.5^2) |
 | `rv_bad` | bool | \|drv\| > 10 km/s and > 5 sigma |
 | `dr4_binary` | bool | Any DR4 binary product flags the star (binary_evidence) |
 | `galah_rv_clean` | bool | allstar flag_sp has none of bits 0, 5, 6, 11, 12, 13, 14 (emission, vsini, vmic, low S/N, no convergence, outside MARCS grid, no results) |
@@ -194,9 +180,8 @@ GALAH validation: one row per GALAH spectrum; independent checks of the match ag
 | `dplx_sigma` | float64 | \|GALAH (DR3) parallax - DR4 parallax\| / combined error |
 | `plx_bad` | bool | dplx_sigma > 5 and \|difference\| > 0.5 mas |
 | `galah_v_est` | float32 | Johnson V from GALAH (DR3) G and BP-RP (Riello et al. 2021) [mag] |
-| `dr4_g_any` | float64 | DR4 G representing the star (duplication loser's where it carries the light) [mag] |
-| `too_faint` | bool | dr4_g_any > 16 and fainter than GALAH G by > 1 mag (GALAH targets are V < 14) |
-| `dr4_abs_g` | float64 | Absolute G from dr4_g_any and the DR4 parallax (parallax/error > 10) [mag] |
+| `too_faint` | bool | g_gaia_dr4 > 16 and fainter than GALAH G by > 1 mag (GALAH targets are V < 14) |
+| `dr4_abs_g` | float64 | Absolute G from g_gaia_dr4 and the DR4 parallax (parallax/error > 10) [mag] |
 | `hrd_bad` | bool | GALAH logg disagrees with dr4_abs_g (no extinction): giant (logg < 3.2) with M_G > 4.5, or dwarf (logg > 4.2) with M_G < 1.5 |
 | `suspect` | bool | rv_dr4_odd or plx_bad or too_faint or hrd_bad |
 | `suspect_reasons` | string | Which of those (semicolon-separated) |
@@ -206,7 +191,7 @@ GALAH validation: one row per GALAH spectrum; independent checks of the match ag
 
 ## `galah_dr4_gaia_dr4_dynamics_binarity`
 
-GALAH DR4 x Gaia DR4: one row per GALAH spectrum with 6D phase-space inputs and binarity indicators (galah_gaia_dr4 scripts/dynamics_binarity.py). Epoch J2017.5.. 917,588 rows, 111 columns.
+GALAH DR4 x Gaia DR4: one row per GALAH spectrum with 6D phase-space inputs and binarity indicators (galah_gaia_dr4 scripts/dynamics_binarity.py). Epoch J2017.5.. 917,588 rows, 115 columns.
 
 | column | type | description |
 |---|---|---|
@@ -241,21 +226,16 @@ GALAH DR4 x Gaia DR4: one row per GALAH spectrum with 6D phase-space inputs and 
 | `astrometric_excess_noise` | float32 | gaia_source: Rescaled Excess noise of the source [mas] |
 | `ipd_frac_multi_peak` | float64 | gaia_source: Percent of successful-IPD windows with more than one peak |
 | `ipd_gof_harmonic_amplitude` | float32 | gaia_source: Amplitude of the IPD GoF versus position angle of scan |
-| `phot_g_mean_mag` | float32 | gaia_source: G-band mean magnitude [mag] |
-| `bp_rp` | float32 | gaia_source: BP - RP colour [mag] |
 | `distance_gspphot` | float32 | gaia_source: Distance from GSP-Phot Aeneas best library using BP/RP spectra [pc] |
 | `l` | float64 | gaia_source: Galactic longitude [deg] |
 | `b` | float64 | gaia_source: Galactic latitude [deg] |
-| `radial_velocity` | float32 | Radial velocity (source: rv_source). For orbit-fitted binaries gaia_source may give the systemic velocity: see radial_velocity_origin [km.s**-1] |
-| `radial_velocity_error` | float32 | Radial velocity error (source: rv_source) [km.s**-1] |
 | `radial_velocity_origin` | string | gaia_source: Flag indicating which module provided the radial velocity |
 | `rv_nb_transits` | float64 | gaia_source: Number of transits used to compute the radial velocity |
 | `has_systemic_rv` | bool | gaia_source: Indicates whether the source has a systemic radial velocity |
 | `vbroad` | float32 | gaia_source: Spectral line broadening parameter [km.s**-1] |
 | `vbroad_error` | float32 | gaia_source: Uncertainty on the spectral line broadening [km.s**-1] |
-| `dr4_duplicate_source_id` | int64 | The duplicate ('loser') entry of the DR4 pair, if dr4_duplicate_pair |
 | `astrometry_source` | string | Where ra..pmdec_error and the correlations come from: gaia_source; nss_two_body_orbit (adopted row; DR4 known issue, correlations null); all_source_astrometry (counterpart not in gaia_source) |
-| `dr4_duplicate_pair` | bool | Counterpart is a DR4 duplicate pair (preferred entry + quality_flag bit 3 'loser'), only in all_source, not in ESA's gaia_source: mostly DR3 binaries / close pairs. Astrometry from the preferred entry, photometry and RV from the duplicate entry |
+| `gaiadr4_duplicate_source_id` | int64 | DR4 published this star twice: the other ('duplicate', quality_flag bit 3) entry, whose astrometric_duplicate_source_id is gaiadr4_source_id (as in galah_dr4_gaia_dr4_match). For counterparts not in ESA's gaia_source (astrometry_source all_source_astrometry) the photometry and RV are on it |
 | `radial_velocity_single` | float32 | all_source_rvs: Radial velocity for the single star model [km.s**-1] |
 | `radial_velocity_single_error` | float32 | all_source_rvs: Radial velocity error for the single star model [km.s**-1] |
 | `radial_velocity_single_is_valid` | bool | all_source_rvs: Radial velocity validity flag for the single star model |
@@ -270,7 +250,16 @@ GALAH DR4 x Gaia DR4: one row per GALAH spectrum with 6D phase-space inputs and 
 | `rv_amplitude_robust` | float32 | all_source_rvs: Amplitude of the RV time series after outlier removal [km.s**-1] |
 | `rv_std_dev` | float32 | all_source_rvs: Standard deviation of the RV time series [km.s**-1] |
 | `rv_time_duration` | float32 | all_source_rvs: Time coverage of the radial velocity time series [d] |
-| `rv_source` | string | Where radial_velocity comes from: gaia_source or all_source_rvs.radial_velocity_single (only when radial_velocity_single_is_valid) |
+| `raw_phot_g_mean_mag` | float32 | ESA gaia_source value for gaiadr4_source_id, unchanged (null if not in ESA gaia_source): G-band mean magnitude [mag] |
+| `raw_bp_rp` | float32 | ESA gaia_source value for gaiadr4_source_id, unchanged (null if not in ESA gaia_source): BP - RP colour [mag] |
+| `raw_radial_velocity` | float32 | ESA gaia_source value for gaiadr4_source_id, unchanged (null if not in ESA gaia_source): Radial velocity [km.s**-1] |
+| `raw_radial_velocity_error` | float32 | ESA gaia_source value for gaiadr4_source_id, unchanged (null if not in ESA gaia_source): Radial velocity error [km.s**-1] |
+| `g_gaia_dr4` | float64 | Best Gaia DR4 G of the star (source: photometry_source_gaia_dr4) [mag] |
+| `bp_rp_gaia_dr4` | float64 | Best Gaia DR4 BP-RP of the star (source: photometry_source_gaia_dr4) [mag] |
+| `photometry_source_gaia_dr4` | string | Where g_gaia_dr4 and bp_rp_gaia_dr4 come from: gaia_source (the counterpart's ESA row); duplicate_entry (DR4 published the star twice and the duplicate entry, gaiadr4_duplicate_source_id, is the brighter: the same star, and an entry can lose but not gain its flux); all_source (counterpart not in gaia_source: all_source_photometry) |
+| `radial_velocity_gaia_dr4` | float64 | Best Gaia DR4 radial velocity of the star (source: rv_source_gaia_dr4). For orbit-fitted binaries ESA's value may be the systemic velocity: see radial_velocity_origin [km.s**-1] |
+| `radial_velocity_error_gaia_dr4` | float64 | Error of radial_velocity_gaia_dr4 [km.s**-1] |
+| `rv_source_gaia_dr4` | string | Where radial_velocity_gaia_dr4 comes from: duplicate_entry (valid radial_velocity_single of the duplicate entry, gaiadr4_duplicate_source_id; preferred when that entry carries the photometry); gaia_source (ESA radial_velocity of the counterpart); all_source_rvs (the counterpart's valid radial_velocity_single) |
 | `std_dev_over_rms_err_rv` | float32 | vari_rad_vel_statistics: Signal-to-Noise radial velocity estimate |
 | `non_single_star` | float64 | all_source_flags: Flag indicating presence in the various Non-Single Star tables (bitmask; see DR4 data model) |
 | `nss_n_solutions` | int16 | Number of nss_two_body_orbit rows (solutions) for this star |
@@ -320,7 +309,7 @@ GALAH DR4 x Gaia DR4: one row per GALAH spectrum with 6D phase-space inputs and 
 | `nb_nearest_sep_arcsec` | float64 | Separation of the nearest DR4 neighbour (within 5 arcsec) [arcsec] |
 | `nb_nearest_dg` | float32 | G(nearest neighbour) - G(star) [mag] |
 | `n_binary_evidence` | int16 | Number of entries in binary_evidence |
-| `binary_evidence` | string | Gaia binary products this star is in: nss_orbit (non-Pulsation two-body solution), nss_acceleration, nss_nonlinear_rv, nss_multiple_orbits, rvs_orbit, eclipsing_binary, rv_assumed_sb2, resolved_pair, dr4_duplicate_pair, possible_blend. No thresholds on raw values |
+| `binary_evidence` | string | Gaia binary products this star is in: nss_orbit (non-Pulsation two-body solution), nss_acceleration, nss_nonlinear_rv, nss_multiple_orbits, rvs_orbit, eclipsing_binary, rv_assumed_sb2, resolved_pair, gaiadr4_duplicate_pair (DR4 published the star twice: gaiadr4_duplicate_source_id), possible_blend. No thresholds on raw values |
 
 ## `galah_dr4_gaia_dr4_neighbours`
 
@@ -349,7 +338,7 @@ Neighbours summary: one row per GALAH spectrum (null for unmatched or targets no
 
 ## `galah_dr4_gaia_dr4_blends`
 
-Blends: one row per (GALAH star, DR4 neighbour within 5 arcsec). 620,240 rows, 34 columns.
+Blends: one row per (GALAH star, DR4 neighbour within 5 arcsec). 620,243 rows, 34 columns.
 
 | column | type | description |
 |---|---|---|
@@ -437,3 +426,294 @@ Counts: one row per GALAH spectrum, rows in each extracted Gaia DR4 table. 917,5
 | `n_vari_unsupervised` | int16 | Number of rows for this star in tables/<table>.parquet |
 | `n_vari_yso` | int16 | Number of rows for this star in tables/<table>.parquet |
 | `n_xp_summary` | int16 | Number of rows for this star in tables/<table>.parquet |
+
+## `galah_dr4_allstar_gaiadr4`
+
+GALAH DR4 allstar (240705) with Gaia DR4: Gaia DR3 values (G, BP-RP, RUWE, parallax, RV) replaced by those of the Gaia DR4 counterpart, plus Gaia DR4 astrometry, RV statistics and non-single-star information. Match details: galah_dr4_gaia_dr4_match. Full Gaia DR4 tables: tables/.. 917,588 rows, 284 columns.
+
+| column | type | description |
+|---|---|---|
+| `sobject_id` | int64 | GALAH identifier |
+| `tmass_id` | string | 2MASS identifier |
+| `gaiadr3_source_id` | int64 | Gaia DR3 source_id |
+| `gaiadr4_source_id` | int64 | Gaia DR4 source_id of the counterpart (null if none) |
+| `survey_name` | string | HERMES-2dF Survey/Program/Pointing (other if not available) |
+| `field_id` | int32 | GALAH Field ID (-1 if not available) |
+| `setup` | string | Analysis setup: single/binary/coadds |
+| `mjd` | float32 | Modified Julian Date |
+| `ra` | float64 | Gaia DR3 Right ascension |
+| `dec` | float64 | Gaia DR3 Declination |
+| `flag_sp` | int32 | Major spectroscopic quality bitmask flag |
+| `flag_sp_fit` | int32 | Major spectroscopic fitting quality bitmask flag |
+| `opt_loop` | int32 | Nr of optimisation loops used for fitting |
+| `flag_red` | int32 | Quality bitmask flag of reduction pipeline |
+| `snr_px_ccd1` | float32 | Average signal-to-noise ratio (per pixel) of CCD1 |
+| `snr_px_ccd2` | float32 | Average signal-to-noise ratio (per pixel) of CCD2 |
+| `snr_px_ccd3` | float32 | Average signal-to-noise ratio (per pixel) of CCD3 |
+| `snr_px_ccd4` | float32 | Average signal-to-noise ratio (per pixel) of CCD4 |
+| `chi2_sp` | float32 | Chi2 value of spectroscopic fitting |
+| `px_used_perc` | int64 | Percentage of spectrum used for spectroscopic fit |
+| `model_name` | string | Neural network model used for creating synthetic spectra |
+| `closest_model` | string | Neural network model closest for Teff/logg/[Fe/H] combination |
+| `comp_time` | float32 | Computation time spent on spectrum |
+| `fit_global_rv` | bool | Are spectra coadded (without RV shifts) and then a global RV fitted? |
+| `rv_comp_1` | float32 | Radial velocity of primary source |
+| `e_rv_comp_1` | float32 | Uncertainty of rv_comp_1 |
+| `rv_comp_2` | float32 | Radial velocity of potential secondary source |
+| `e_rv_comp_2` | float32 | Uncertainty of rv_comp_1 |
+| `rv_gaia_dr4` | float32 | Gaia DR4 radial velocity (see rv_source_gaia_dr4) [km/s] |
+| `e_rv_gaia_dr4` | float32 | Gaia DR4 radial velocity error [km/s] |
+| `v_bary_eff` | float64 | Barycentric velocity applied to reduced spectra |
+| `teff` | float32 | Spectroscopic effective temperature (used for fitting) |
+| `e_teff` | float32 | Uncertainty teff |
+| `logg` | float32 | Surface gravity adjusted via parallax information |
+| `e_logg` | float32 | Uncertainty logg_plx |
+| `fe_h` | float32 | Abundance of Fe and all other elements not fitted in GALAH (Fe: 1D-NLTE) |
+| `e_fe_h` | float32 | Uncertainty fe_h |
+| `flag_fe_h` | int32 | Quality flag fe_h |
+| `vmic` | float32 | Microturbulence velocity (fitted) |
+| `e_vmic` | float32 | Uncertainty vmic |
+| `vsini` | float32 | Broadening velocity (fitted sme.vsini with sme.vmac=0) |
+| `e_vsini` | float32 | Uncertainty of vsini |
+| `nn_li_fe` | float32 | Neural Network Elemental abundance for [Li/Fe] |
+| `nn_e_li_fe` | float32 | Uncertainty nn_li_fe |
+| `nn_flag_li_fe` | int32 | Quality bitmask flag of nn_li_fe |
+| `c_fe` | float32 | Elemental abundance for [C/Fe] |
+| `e_c_fe` | float32 | Uncertainty C_fe |
+| `flag_c_fe` | int32 | Quality bitmask flag of C_fe |
+| `n_fe` | float32 | Elemental abundance for [N/Fe] |
+| `e_n_fe` | float32 | Uncertainty N_fe |
+| `flag_n_fe` | int32 | Quality bitmask flag of N_fe |
+| `o_fe` | float32 | Elemental abundance for [O/Fe] |
+| `e_o_fe` | float32 | Uncertainty O_fe |
+| `flag_o_fe` | int32 | Quality bitmask flag of O_fe |
+| `na_fe` | float32 | Elemental abundance for [Na/Fe] |
+| `e_na_fe` | float32 | Uncertainty Na_fe |
+| `flag_na_fe` | int32 | Quality bitmask flag of Na_fe |
+| `mg_fe` | float32 | Elemental abundance for [Mg/Fe] |
+| `e_mg_fe` | float32 | Uncertainty Mg_fe |
+| `flag_mg_fe` | int32 | Quality bitmask flag of Mg_fe |
+| `al_fe` | float32 | Elemental abundance for [Al/Fe] |
+| `e_al_fe` | float32 | Uncertainty Al_fe |
+| `flag_al_fe` | int32 | Quality bitmask flag of Al_fe |
+| `si_fe` | float32 | Elemental abundance for [Si/Fe] |
+| `e_si_fe` | float32 | Uncertainty Si_fe |
+| `flag_si_fe` | int32 | Quality bitmask flag of Si_fe |
+| `k_fe` | float32 | Elemental abundance for [K/Fe] |
+| `e_k_fe` | float32 | Uncertainty K_fe |
+| `flag_k_fe` | int32 | Quality bitmask flag of K_fe |
+| `ca_fe` | float32 | Elemental abundance for [Ca/Fe] |
+| `e_ca_fe` | float32 | Uncertainty Ca_fe |
+| `flag_ca_fe` | int32 | Quality bitmask flag of Ca_fe |
+| `sc_fe` | float32 | Elemental abundance for [Sc/Fe] |
+| `e_sc_fe` | float32 | Uncertainty Sc_fe |
+| `flag_sc_fe` | int32 | Quality bitmask flag of Sc_fe |
+| `ti_fe` | float32 | Elemental abundance for [Ti/Fe] |
+| `e_ti_fe` | float32 | Uncertainty Ti_fe |
+| `flag_ti_fe` | int32 | Quality bitmask flag of Ti_fe |
+| `v_fe` | float32 | Elemental abundance for [V/Fe] |
+| `e_v_fe` | float32 | Uncertainty V_fe |
+| `flag_v_fe` | int32 | Quality bitmask flag of V_fe |
+| `cr_fe` | float32 | Elemental abundance for [Cr/Fe] |
+| `e_cr_fe` | float32 | Uncertainty Cr_fe |
+| `flag_cr_fe` | int32 | Quality bitmask flag of Cr_fe |
+| `mn_fe` | float32 | Elemental abundance for [Mn/Fe] |
+| `e_mn_fe` | float32 | Uncertainty Mn_fe |
+| `flag_mn_fe` | int32 | Quality bitmask flag of Mn_fe |
+| `co_fe` | float32 | Elemental abundance for [Co/Fe] |
+| `e_co_fe` | float32 | Uncertainty Co_fe |
+| `flag_co_fe` | int32 | Quality bitmask flag of Co_fe |
+| `ni_fe` | float32 | Elemental abundance for [Ni/Fe] |
+| `e_ni_fe` | float32 | Uncertainty Ni_fe |
+| `flag_ni_fe` | int32 | Quality bitmask flag of Ni_fe |
+| `cu_fe` | float32 | Elemental abundance for [Cu/Fe] |
+| `e_cu_fe` | float32 | Uncertainty Cu_fe |
+| `flag_cu_fe` | int32 | Quality bitmask flag of Cu_fe |
+| `zn_fe` | float32 | Elemental abundance for [Zn/Fe] |
+| `e_zn_fe` | float32 | Uncertainty Zn_fe |
+| `flag_zn_fe` | int32 | Quality bitmask flag of Zn_fe |
+| `rb_fe` | float32 | Elemental abundance for [Rb/Fe] |
+| `e_rb_fe` | float32 | Uncertainty Rb_fe |
+| `flag_rb_fe` | int32 | Quality bitmask flag of Rb_fe |
+| `sr_fe` | float32 | Elemental abundance for [Sr/Fe] |
+| `e_sr_fe` | float32 | Uncertainty Sr_fe |
+| `flag_sr_fe` | int32 | Quality bitmask flag of Sr_fe |
+| `y_fe` | float32 | Elemental abundance for [Y/Fe] |
+| `e_y_fe` | float32 | Uncertainty Y_fe |
+| `flag_y_fe` | int32 | Quality bitmask flag of Y_fe |
+| `zr_fe` | float32 | Elemental abundance for [Zr/Fe] |
+| `e_zr_fe` | float32 | Uncertainty Zr_fe |
+| `flag_zr_fe` | int32 | Quality bitmask flag of Zr_fe |
+| `mo_fe` | float32 | Elemental abundance for [Mo/Fe] |
+| `e_mo_fe` | float32 | Uncertainty Mo_fe |
+| `flag_mo_fe` | int32 | Quality bitmask flag of Mo_fe |
+| `ru_fe` | float32 | Elemental abundance for [Ru/Fe] |
+| `e_ru_fe` | float32 | Uncertainty Ru_fe |
+| `flag_ru_fe` | int32 | Quality bitmask flag of Ru_fe |
+| `ba_fe` | float32 | Elemental abundance for [Ba/Fe] |
+| `e_ba_fe` | float32 | Uncertainty Ba_fe |
+| `flag_ba_fe` | int32 | Quality bitmask flag of Ba_fe |
+| `la_fe` | float32 | Elemental abundance for [La/Fe] |
+| `e_la_fe` | float32 | Uncertainty La_fe |
+| `flag_la_fe` | int32 | Quality bitmask flag of La_fe |
+| `ce_fe` | float32 | Elemental abundance for [Ce/Fe] |
+| `e_ce_fe` | float32 | Uncertainty Ce_fe |
+| `flag_ce_fe` | int32 | Quality bitmask flag of Ce_fe |
+| `nd_fe` | float32 | Elemental abundance for [Nd/Fe] |
+| `e_nd_fe` | float32 | Uncertainty Nd_fe |
+| `flag_nd_fe` | int32 | Quality bitmask flag of Nd_fe |
+| `sm_fe` | float32 | Elemental abundance for [Sm/Fe] |
+| `e_sm_fe` | float32 | Uncertainty Sm_fe |
+| `flag_sm_fe` | int32 | Quality bitmask flag of Sm_fe |
+| `eu_fe` | float32 | Elemental abundance for [Eu/Fe] |
+| `e_eu_fe` | float32 | Uncertainty Eu_fe |
+| `flag_eu_fe` | int32 | Quality bitmask flag of Eu_fe |
+| `mass` | float32 | Mass used for calculating logg(plx) |
+| `age` | float32 | Age estimated when calculating mass |
+| `bc_ks` | float32 | Bolometric Correction of Ks, BC(Ks), used for calculating logg(plx) |
+| `a_ks` | float32 | Attenuation in Ks-band A(Ks) used for calculating logg(plx) |
+| `lbol` | float32 | Bolometric Luminosity used for calculating logg(plx) |
+| `r_med` | float32 | Median Distance used for calculating logg(plx) |
+| `r_lo` | float32 | Lower Limit Distance used for calculating logg(plx) |
+| `r_hi` | float32 | Higher Limit Distance used for calculating logg(plx) |
+| `sb2_rv_16` | float32 | 16th perc. radial velocity of fit to syn-obs residuals |
+| `sb2_rv_50` | float32 | 50th perc. radial velocity of fit to syn-obs residuals |
+| `sb2_rv_84` | float32 | 84th perc. radial velocity of fit to syn-obs residuals |
+| `ew_h_beta` | float32 | Equivalent Width of observed Hbeta core |
+| `ew_h_alpha` | float32 | Equivalent Width of observed Halpha core |
+| `res_h_beta` | float32 | Residual Equivalent Width of syn-obs residuals at Hbeta core |
+| `res_h_alpha` | float32 | Residual Equivalent Width of syn-obs residuals at Halpha core |
+| `ew_k_is` | float32 | Equivalent Width of fit for K7699 Interstellar Line |
+| `sigma_k_is` | float32 | Sigma auf Gaussian fit for K7699 Interstellar Line |
+| `rv_k_is` | float32 | Radial velocity of fit to syn-obs residuals around K7699 line |
+| `ew_dib5780` | float32 | Equivalent Width of fit for 5780 Diffiuse Interstellar Band |
+| `sigma_dib5780` | float32 | Sigma auf Gaussian fit for 5780 DIB |
+| `rv_dib5780` | float32 | Radial velocity of fit to syn-obs residuals around 5780 DIB |
+| `ew_dib5797` | float32 | Equivalent Width of fit for 5797 Diffiuse Interstellar Band |
+| `sigma_dib5797` | float32 | Sigma auf Gaussian fit for 5797 DIB |
+| `rv_dib5797` | float32 | Radial velocity of fit to syn-obs residuals around 5797 DIB |
+| `ew_dib6613` | float32 | Equivalent Width of fit for 6613 Diffiuse Interstellar Band |
+| `sigma_dib6613` | float32 | Sigma auf Gaussian fit for 6613 DIB |
+| `rv_dib6613` | float32 | Radial velocity of fit to syn-obs residuals around 6613 DIB |
+| `ebv` | float32 | Extinction E(B-V) |
+| `phot_g_mean_mag` | float32 | Gaia DR4 G magnitude (see photometry_source_gaia_dr4) [mag] |
+| `bp_rp` | float32 | Gaia DR4 BP-RP colour (see photometry_source_gaia_dr4) [mag] |
+| `photometry_source_gaia_dr4` | string | Where g_gaia_dr4 and bp_rp_gaia_dr4 come from: gaia_source (the counterpart's ESA row); duplicate_entry (DR4 published the star twice and the duplicate entry, gaiadr4_duplicate_source_id, is the brighter: the same star, and an entry can lose but not gain its flux); all_source (counterpart not in gaia_source: all_source_photometry) |
+| `j_m` | float32 | 2MASS J-band magnitude [mag] |
+| `j_msigcom` | float32 | 2MASS Uncertainty of j_m [mag] |
+| `h_m` | float32 | 2MASS H-band magnitude [mag] |
+| `h_msigcom` | float32 | 2MASS Uncertainty of h_m [mag] |
+| `ks_m` | float32 | 2MASS Ks-band magnitude [mag] |
+| `ks_msigcom` | float32 | 2MASS Uncertainty of ks_m [mag] |
+| `W2mag` | float64 | AllWISE W2-band magnitude [mag] |
+| `e_W2mag` | float64 | AllWISE uncertainty of W2mag [mag] |
+| `ruwe` | float32 | Gaia DR4 renormalised unit weight error |
+| `parallax` | float64 | Gaia DR4 parallax (see astrometry_source) [mas] |
+| `parallax_error` | float32 | Gaia DR4 parallax error [mas] |
+| `ew_li` | float32 | Equivalent width of LiI 6708 line region |
+| `e_ew_li_low` | float32 | Lower uncertainty limit of ew_li |
+| `e_ew_li_upp` | float32 | Upper uncertainty limit of ew_li |
+| `a_li` | float32 | Absolute Lithium abundance |
+| `a_li_upp_lim` | float32 | Upper limit of a_li |
+| `e_a_li_low` | float32 | Lower uncertainty of a_li |
+| `e_a_li_upp` | float32 | Upper uncertainty of a_li |
+| `e_a_li_teff` | float32 | Teff-correlated uncertainty of a_li |
+| `flag_a_li` | int64 | Quality bitmask flag of a_li |
+| `ra_gaia_dr4` | float64 | Right ascension (source: astrometry_source) [deg] |
+| `ra_error_gaia_dr4` | float32 | Standard error of right ascension (source: astrometry_source) [mas] |
+| `dec_gaia_dr4` | float64 | Declination (source: astrometry_source) [deg] |
+| `dec_error_gaia_dr4` | float32 | Standard error of declination (source: astrometry_source) [mas] |
+| `pmra` | float64 | Proper motion in right ascension direction (source: astrometry_source) [mas.yr**-1] |
+| `pmra_error` | float32 | Standard error of proper motion in right ascension direction (source: astrometry_source) [mas.yr**-1] |
+| `pmdec` | float64 | Proper motion in declination direction (source: astrometry_source) [mas.yr**-1] |
+| `pmdec_error` | float32 | Standard error of proper motion in declination direction (source: astrometry_source) [mas.yr**-1] |
+| `ra_dec_corr` | float32 | Correlation between right ascension and declination (source: astrometry_source) |
+| `ra_parallax_corr` | float32 | Correlation between right ascension and parallax (source: astrometry_source) |
+| `ra_pmra_corr` | float32 | Correlation between RA and proper motion in RA (source: astrometry_source) |
+| `ra_pmdec_corr` | float32 | Correlation between right ascension and proper motion in declination (source: astrometry_source) |
+| `dec_parallax_corr` | float32 | Correlation between declination and parallax (source: astrometry_source) |
+| `dec_pmra_corr` | float32 | Correlation between declination and proper motion in right ascension (source: astrometry_source) |
+| `dec_pmdec_corr` | float32 | Correlation between declination and proper motion in declination (source: astrometry_source) |
+| `parallax_pmra_corr` | float32 | Correlation between parallax and proper motion in right ascension (source: astrometry_source) |
+| `parallax_pmdec_corr` | float32 | Correlation between parallax and proper motion in declination (source: astrometry_source) |
+| `pmra_pmdec_corr` | float32 | Correlation between proper motion in RA and proper motion in Dec (source: astrometry_source) |
+| `astrometry_origin` | string | gaia_source: Flag indicating which module provided the astrometry for this source |
+| `astrometric_params` | float64 | gaia_source: Bitwise code describing which astrometric parameters are provided |
+| `astrometric_excess_noise` | float32 | gaia_source: Rescaled Excess noise of the source [mas] |
+| `ipd_frac_multi_peak` | float64 | gaia_source: Percent of successful-IPD windows with more than one peak |
+| `ipd_gof_harmonic_amplitude` | float32 | gaia_source: Amplitude of the IPD GoF versus position angle of scan |
+| `distance_gspphot` | float32 | gaia_source: Distance from GSP-Phot Aeneas best library using BP/RP spectra [pc] |
+| `l` | float64 | gaia_source: Galactic longitude [deg] |
+| `b` | float64 | gaia_source: Galactic latitude [deg] |
+| `radial_velocity_origin` | string | gaia_source: Flag indicating which module provided the radial velocity |
+| `rv_nb_transits` | float64 | gaia_source: Number of transits used to compute the radial velocity |
+| `has_systemic_rv` | bool | gaia_source: Indicates whether the source has a systemic radial velocity |
+| `vbroad` | float32 | gaia_source: Spectral line broadening parameter [km.s**-1] |
+| `vbroad_error` | float32 | gaia_source: Uncertainty on the spectral line broadening [km.s**-1] |
+| `astrometry_source` | string | Where ra..pmdec_error and the correlations come from: gaia_source; nss_two_body_orbit (adopted row; DR4 known issue, correlations null); all_source_astrometry (counterpart not in gaia_source) |
+| `gaiadr4_duplicate_source_id` | int64 | DR4 published this star twice: the other ('duplicate', quality_flag bit 3) entry, whose astrometric_duplicate_source_id is gaiadr4_source_id (as in galah_dr4_gaia_dr4_match). For counterparts not in ESA's gaia_source (astrometry_source all_source_astrometry) the photometry and RV are on it |
+| `radial_velocity_single` | float32 | all_source_rvs: Radial velocity for the single star model [km.s**-1] |
+| `radial_velocity_single_error` | float32 | all_source_rvs: Radial velocity error for the single star model [km.s**-1] |
+| `radial_velocity_single_is_valid` | bool | all_source_rvs: Radial velocity validity flag for the single star model |
+| `rv_invalid_reason` | int64 | all_source_rvs: The reason why the radial velocity is set as invalid |
+| `radial_velocity_sys` | float32 | all_source_rvs: Radial velocity for the System [km.s**-1] |
+| `radial_velocity_sys_error` | float32 | all_source_rvs: Systemic radial velocity error [km.s**-1] |
+| `rv_assumed_sb2` | bool | all_source_rvs: The star is assumed to be an SB2 |
+| `fraction_double_lined` | float32 | all_source_rvs: Ratio of occurrences of multiple components in radial velocity |
+| `rv_chisq_pvalue` | float32 | all_source_rvs: P-value for radial velocity constancy using a chi-squared criterion |
+| `rv_renormalised_gof` | float32 | all_source_rvs: Radial velocity renormalised goodness of fit |
+| `rv_uwe` | float32 | all_source_rvs: Unit weight error of the RV time series |
+| `rv_amplitude_robust` | float32 | all_source_rvs: Amplitude of the RV time series after outlier removal [km.s**-1] |
+| `rv_std_dev` | float32 | all_source_rvs: Standard deviation of the RV time series [km.s**-1] |
+| `rv_time_duration` | float32 | all_source_rvs: Time coverage of the radial velocity time series [d] |
+| `rv_source_gaia_dr4` | string | Where radial_velocity_gaia_dr4 comes from: duplicate_entry (valid radial_velocity_single of the duplicate entry, gaiadr4_duplicate_source_id; preferred when that entry carries the photometry); gaia_source (ESA radial_velocity of the counterpart); all_source_rvs (the counterpart's valid radial_velocity_single) |
+| `std_dev_over_rms_err_rv` | float32 | vari_rad_vel_statistics: Signal-to-Noise radial velocity estimate |
+| `non_single_star` | float64 | all_source_flags: Flag indicating presence in the various Non-Single Star tables (bitmask; see DR4 data model) |
+| `nss_n_solutions` | int16 | Number of nss_two_body_orbit rows (solutions) for this star |
+| `nss_solution_types` | string | All nss_two_body_orbit solution types for this star, ';'-joined |
+| `nss_solution_type` | string | nss_two_body_orbit (row chosen per star, see nss_solution_type): NSS model adopted |
+| `nss_adopted_in_gaia_source` | bool | nss_two_body_orbit (row chosen per star, see nss_solution_type): This solution's parallax/pmra/pmdec are the ones in gaia_source (galah_gaia_dr4 tables_flags.py) |
+| `nss_period` | float64 | nss_two_body_orbit (row chosen per star, see nss_solution_type): Orbital Period [d] |
+| `nss_period_error` | float32 | nss_two_body_orbit (row chosen per star, see nss_solution_type): Standard error of Orbital Period [d] |
+| `nss_eccentricity` | float64 | nss_two_body_orbit (row chosen per star, see nss_solution_type): eccentricity |
+| `nss_eccentricity_error` | float32 | nss_two_body_orbit (row chosen per star, see nss_solution_type): Standard error of eccentricity |
+| `nss_inclination` | float64 | nss_two_body_orbit (row chosen per star, see nss_solution_type): Orbital inclination [deg] |
+| `nss_semi_major_axis` | float64 | nss_two_body_orbit (row chosen per star, see nss_solution_type): Angular semi-major axis of the photocentre or of the variable component [mas] |
+| `nss_significance` | float32 | nss_two_body_orbit (row chosen per star, see nss_solution_type): The significance of the solution (i.e. how worth keeping a model is) |
+| `nss_sb_solution_type` | string | nss_two_body_orbit, spectroscopic row (nss_sb_solution_type): NSS model adopted |
+| `nss_k1` | float64 | nss_two_body_orbit, spectroscopic row (nss_sb_solution_type): Semi-amplitude of the radial velocity curve for first component [km.s**-1] |
+| `nss_k1_error` | float32 | nss_two_body_orbit, spectroscopic row (nss_sb_solution_type): Standard error of semi-amplitude of the primary [km.s**-1] |
+| `nss_k2` | float64 | nss_two_body_orbit, spectroscopic row (nss_sb_solution_type): The semiamplitude of the radial velocity curve for second component [km.s**-1] |
+| `nss_k2_error` | float32 | nss_two_body_orbit, spectroscopic row (nss_sb_solution_type): Standard error of The semiamplitude of the radial velocity curve for second component [km.s**-1] |
+| `nss_gamma` | float64 | nss_two_body_orbit, spectroscopic row (nss_sb_solution_type): The velocity of the centre of mass [km.s**-1] |
+| `nss_gamma_error` | float32 | nss_two_body_orbit, spectroscopic row (nss_sb_solution_type): Standard error of the velocity of the centre of mass [km.s**-1] |
+| `nss_sb_period` | float64 | nss_two_body_orbit, spectroscopic row (nss_sb_solution_type): Orbital Period [d] |
+| `in_nss_acceleration_astro` | bool | Star has a row in nss_acceleration_astro |
+| `nss_accel_solution_type` | string | nss_acceleration_astro: NSS model adopted |
+| `in_nss_non_linear_spectro` | bool | Star has a row in nss_non_linear_spectro |
+| `nss_nonlinear_solution_type` | string | nss_non_linear_spectro: NSS model adopted |
+| `in_nss_multiple_orbits` | bool | Star has a row in nss_multiple_orbits |
+| `in_rvs_two_body_orbit` | bool | Star has a row in rvs_two_body_orbit |
+| `rvs_orbit_period` | float64 | rvs_two_body_orbit: Orbital period [d] |
+| `rvs_orbit_period_error` | float32 | rvs_two_body_orbit: Standard error of the orbital period [d] |
+| `rvs_orbit_eccentricity` | float64 | rvs_two_body_orbit: Eccentricity of the orbit |
+| `rvs_orbit_k1` | float32 | rvs_two_body_orbit: Semi-amplitude of the centre of mass [km.s**-1] |
+| `rvs_orbit_gamma` | float32 | rvs_two_body_orbit: Radial velocity of the centre of mass [km.s**-1] |
+| `in_vari_eclipsing_binary` | bool | Star has a row in vari_eclipsing_binary |
+| `eb_period` | float64 | vari_eclipsing_binary: 1 / frequency (orbital period of the light-curve model) [d] |
+| `nss_m1` | float32 | nss_masses (row with a two-sided m2 interval if any): Primary mass [solMass] |
+| `nss_m2` | float32 | nss_masses (row with a two-sided m2 interval if any): Secondary mass [solMass] |
+| `nss_m2_lower` | float32 | nss_masses (row with a two-sided m2 interval if any): Lower confidence level (16th percentile) of the secondary mass [solMass] |
+| `nss_m2_upper` | float32 | nss_masses (row with a two-sided m2 interval if any): Upper confidence level (84th percentile) of the secondary mass [solMass] |
+| `nss_fluxratio` | float32 | nss_masses (row with a two-sided m2 interval if any): Flux ratio of the secondary to the primary in the G-band |
+| `nss_combination_method` | string | nss_masses (row with a two-sided m2 interval if any): Combination of NSS solutions used |
+| `nss_n_resolved_pairs` | int16 | Rows in nss_resolved_pair that involve this star (either role) |
+| `n_optical_pairs` | int16 | Rows in optical_pair that involve this star (either role) |
+| `possible_blend` | bool | DR4 neighbours within 3 arcsec add >= 10% of the star's G flux (galah_dr4_gaia_dr4_neighbours) |
+| `nb_n_r2` | float64 | DR4 neighbours within 2 arcsec |
+| `nb_n_r3` | float64 | DR4 neighbours within 3 arcsec |
+| `nb_flux_ratio_r3` | float32 | Summed G flux of neighbours within 3 arcsec / star's G flux |
+| `nb_nearest_sep_arcsec` | float64 | Separation of the nearest DR4 neighbour (within 5 arcsec) [arcsec] |
+| `nb_nearest_dg` | float32 | G(nearest neighbour) - G(star) [mag] |
+| `n_binary_evidence` | int16 | Number of entries in binary_evidence |
+| `binary_evidence` | string | Gaia binary products this star is in: nss_orbit (non-Pulsation two-body solution), nss_acceleration, nss_nonlinear_rv, nss_multiple_orbits, rvs_orbit, eclipsing_binary, rv_assumed_sb2, resolved_pair, gaiadr4_duplicate_pair (DR4 published the star twice: gaiadr4_duplicate_source_id), possible_blend. No thresholds on raw values |

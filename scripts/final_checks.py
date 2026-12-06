@@ -36,7 +36,7 @@ def main():
     vc = m.match_method.value_counts().to_dict()
     matched = m.gaiadr4_source_id.notna()
     check("match: methods add up", vc.get("dr3_neighbourhood", 0) + vc.get("position", 0) + vc.get("manual", 0)
-          + vc.get("dr4_duplicate_pair", 0) + vc.get("bright_source", 0) == matched.sum() and vc.get("none", 0) == (~matched).sum(), str(vc))
+          + vc.get("dr4_duplicate_pair", 0) + vc.get("bright_source", 0) + vc.get("close_pair_brighter", 0) == matched.sum() and vc.get("none", 0) == (~matched).sum(), str(vc))
     cf = out / "galah_dr4_gaia_dr4_match_corrections.parquet"
     cor = read_parquet_pd(cf)
     rem = cor[cor.correction == "dr4_duplicate_pair_rematch"].set_index("sobject_id")
@@ -45,26 +45,83 @@ def main():
           len(rem) == vc.get("dr4_duplicate_pair", 0)
           and (mi.loc[rem.index, "gaiadr4_source_id"] == rem.new_gaiadr4_source_id).all()
           and (mi.loc[rem.index, "match_method"] == "dr4_duplicate_pair").all()
-          and (mi.loc[rem.index, "dr4_duplicate_loser_source_id"] == rem.duplicate_loser_source_id).all()
+          and (mi.loc[rem.index, "gaiadr4_duplicate_source_id"] == rem.duplicate_loser_source_id).all()
           and (mi.loc[rem.index, "id_candidate_dr4_source_id"] == rem.old_gaiadr4_source_id).all(), f"{len(rem)} rematches")
     gl = cor[cor.correction == "g_from_duplicate_loser"].set_index("sobject_id")
     check("corrections: loser-G stars keep their counterpart",
           (mi.loc[gl.index, "gaiadr4_source_id"] == gl.old_gaiadr4_source_id).all()
-          and (mi.loc[gl.index, "dr4_duplicate_loser_source_id"] == gl.duplicate_loser_source_id).all(), f"{len(gl)} stars")
+          and (mi.loc[gl.index, "gaiadr4_duplicate_source_id"] == gl.duplicate_loser_source_id).all(), f"{len(gl)} stars")
+    cpb = cor[cor.correction == "close_pair_brighter"].set_index("sobject_id")
+    cpe = cor[cor.correction == "unchanged_bright_neighbour"].set_index("sobject_id")
+    lim = cfg["corrections"]["close_pair_min_dg"]
+    check("corrections: close pairs switched to the brighter component (> close_pair_min_dg), the rest kept",
+          len(cpb) == vc.get("close_pair_brighter", 0)
+          and (mi.loc[cpb.index, "gaiadr4_source_id"] == cpb.new_gaiadr4_source_id).all()
+          and (mi.loc[cpb.index, "gaiadr4_close_companion_source_id"] == cpb.old_gaiadr4_source_id).all()
+          and (cpb.close_pair_dg > lim).all() and (cpe.close_pair_dg <= lim).all()
+          and (mi.loc[cpe.index, "gaiadr4_source_id"] == cpe.old_gaiadr4_source_id).all()
+          and (mi.loc[cpe.index, "gaiadr4_close_companion_source_id"] == cpe.bright_source_id).all()
+          and (mi.loc[cpb.index, "close_pair_choice"] == "brighter").all()
+          and (mi.loc[cpe.index, "close_pair_choice"] == "equal_within_noise").all()
+          and mi.close_pair_choice.notna().sum() == len(cpb) + len(cpe), f"{len(cpb)} switched, {len(cpe)} kept")
+    galah_g = mi["phot_g_mean_mag_gaia_dr3" if "phot_g_mean_mag_gaia_dr3" in mi else "phot_g_mean_mag"].astype(float)
+    dgb = (galah_g - mi.g_gaia_dr4.astype(float))
+    check("match: best G of the duplicate-entry and switched close-pair stars agrees with GALAH's (DR3) G within g_tol",
+          (dgb.loc[gl.index].abs() < cfg["corrections"]["g_tol"]).all() and (dgb.loc[cpb.index].abs() < cfg["corrections"]["g_tol"]).all(),
+          f"max |dG| {dgb.loc[gl.index.append(cpb.index)].abs().max():.3f}")
+    ps = mi.photometry_source_gaia_dr4.astype(object)
+    check("match: photometry_source_gaia_dr4 consistent (duplicate_entry only with a duplicate; gaia_source only in gaia_source)",
+          mi.loc[ps == "duplicate_entry", "gaiadr4_duplicate_source_id"].notna().all()
+          and mi.loc[ps == "gaia_source", "gaiadr4_in_gaia_source"].fillna(False).all()
+          and (ps.loc[gl.index] == "duplicate_entry").all() and (mi.g_gaia_dr4.notna() == ps.notna()).all(),
+          str(ps.value_counts(dropna=False).to_dict()))
+    idm = mi.match_method.isin(["dr3_neighbourhood", "dr4_duplicate_pair", "close_pair_brighter"])
+    far = idm & (mi.match_sep_arcsec.astype(float) > cfg["input_checks"]["matched_offset_arcsec"])
+    check("match: every id match > matched_offset_arcsec from GALAH's ra/dec is position_bad",
+          mi.loc[far, "position_bad"].fillna(False).all(), f"{int(far.sum())} rows, "
+          f"{int((far & ~mi.position_bad.fillna(False)).sum())} not flagged")
     check("corrections: match table column 'correction' agrees with the corrections table",
           mi.correction.value_counts().to_dict() == {k: v for k, v in cor.correction.value_counts().to_dict().items()
                                                        if not k.startswith("unchanged")})
     dfile = out / "galah_dr4_gaia_dr4_dynamics_binarity.parquet"
     dsch = pq.read_schema(dfile)
-    flags = ["rv_assumed_sb2", "radial_velocity_single_is_valid", "has_systemic_rv", "nss_adopted_in_gaia_source", "possible_blend",
-             "dr4_duplicate_pair"]
+    flags = ["rv_assumed_sb2", "radial_velocity_single_is_valid", "has_systemic_rv", "nss_adopted_in_gaia_source", "possible_blend"]
     check("dynamics: flag columns are boolean, not strings", all(dsch.field(c).type == pa.bool_() for c in flags),
           ", ".join(f"{c}:{dsch.field(c).type}" for c in flags))
-    dv = read_parquet_pd(dfile, ["rv_source", "radial_velocity_single_is_valid"])
-    check("dynamics: RVs filled from radial_velocity_single are all valid",
-          dv.loc[dv.rv_source == "all_source_rvs.radial_velocity_single", "radial_velocity_single_is_valid"].fillna(False).all())
+    dv = read_parquet_pd(dfile, ["sobject_id", "rv_source_gaia_dr4", "radial_velocity_single_is_valid", "radial_velocity_single",
+                                 "radial_velocity_gaia_dr4", "raw_radial_velocity", "g_gaia_dr4", "bp_rp_gaia_dr4",
+                                 "photometry_source_gaia_dr4"]).set_index("sobject_id")
+    x = dv[dv.rv_source_gaia_dr4 == "all_source_rvs"]
+    check("dynamics: RVs from the counterpart's radial_velocity_single are all valid and copied exactly",
+          x.radial_velocity_single_is_valid.fillna(False).all()
+          and np.array_equal(x.radial_velocity_gaia_dr4.to_numpy(float), x.radial_velocity_single.to_numpy(float)), f"{len(x):,}")
+    x = dv[dv.rv_source_gaia_dr4 == "gaia_source"]
+    check("dynamics: gaia_source RVs equal ESA's raw value", np.array_equal(x.radial_velocity_gaia_dr4.to_numpy(float),
+                                                                           x.raw_radial_velocity.to_numpy(float)), f"{len(x):,}")
+    dvp = read_parquet_pd(out / "galah_dr4_gaia_dr4_match.parquet", ["sobject_id", "g_gaia_dr4", "bp_rp_gaia_dr4",
+                                                                      "photometry_source_gaia_dr4"]).set_index("sobject_id").loc[dv.index]
+    check("dynamics: best photometry equals the match table's",
+          np.array_equal(dv.g_gaia_dr4.to_numpy(float), dvp.g_gaia_dr4.to_numpy(float), equal_nan=True)
+          and np.array_equal(dv.bp_rp_gaia_dr4.to_numpy(float), dvp.bp_rp_gaia_dr4.to_numpy(float), equal_nan=True)
+          and (dv.photometry_source_gaia_dr4.fillna("-") == dvp.photometry_source_gaia_dr4.fillna("-")).all())
     check("corrections: written from the same commit as the match table", side(cf)["git"]["commit"] == ms["git"]["commit"])
-    check("match: every unmatched star has a reason", (m.loc[~matched, "unmatched_reason"].fillna("") != "").all())
+    check("match: every unmatched star has a reason (match_note and star_note)",
+          (m.loc[~matched, "match_note"].fillna("") != "").all() and m.loc[~matched, "star_note"].notna().all())
+    from galah_dr4x.common import MATCH_DROP, MATCH_FLAG_BITS, MATCH_RENAME
+    check("match: published columns renamed and dropped as configured (common.MATCH_RENAME / MATCH_DROP)",
+          not (set(MATCH_DROP) | set(MATCH_RENAME)) & set(m.columns) and set(MATCH_RENAME.values()) <= set(m.columns))
+    codes = m.match_note.fillna("").str.split(";")
+    ok = True
+    for b_, c in MATCH_FLAG_BITS.items():
+        has = codes.apply(lambda v, c=c: c in v) if c != "unmatched" else (m.match_status == "unmatched")
+        bitset = pd.Series(((m.match_flags.to_numpy(np.int64) >> b_) & 1).astype(bool), index=m.index)
+        ok &= (bitset == (has & (matched if c != "unmatched" else True))).all()
+    ok &= ms.get("match_flags_bits") == {str(k): v for k, v in MATCH_FLAG_BITS.items()}
+    check("match: match_flags bits equal the match_note codes (fixed bit numbers, common.MATCH_FLAG_BITS)", ok,
+          f"bits {sorted(MATCH_FLAG_BITS)}; sidecar {ms.get('match_flags_bits') == {str(k): v for k, v in MATCH_FLAG_BITS.items()}}")
+    check("match: every star with a wrong GALAH position or DR3 id has a star_note saying so",
+          m.loc[(m.position_bad.fillna(False) | m.id_bad.fillna(False)).to_numpy(bool), "star_note"].fillna("")
+          .str.contains("galah_position_wrong|galah_dr3_id_wrong").all())
     check("match: written from a clean commit", ms["git"]["dirty"] is False, ms["git"]["commit"][:7])
     man = {int(d["sobject_id"]): int(d["gaiadr4_source_id"]) for d in cfg["position_match"].get("manual") or []}
     mm_ = m[m.match_method == "manual"].set_index("sobject_id").gaiadr4_source_id
@@ -72,8 +129,9 @@ def main():
     brs = {int(d["sobject_id"]): int(d["gaiadr4_source_id"]) for d in cfg["position_match"].get("bright_source") or []}
     bm_ = m[m.match_method == "bright_source"].set_index("sobject_id")
     check("match: bright_source matches as configured, position-only, not low_confidence",
-          {k: int(v) for k, v in bm_.gaiadr4_source_id.items()} == brs and (bm_.dr4_astrometry_origin == "bright_source_astrometry").all()
-          and not bm_.low_confidence.any() and bm_.dr4_ra.notna().all(), str(brs))
+          {k: int(v) for k, v in bm_.gaiadr4_source_id.items()} == brs and not bm_.gaiadr4_in_gaia_source.fillna(True).any()
+          and not bm_.low_confidence.any() and bm_.ra_gaia_dr4.notna().all() and bm_.g_gaia_dr4.isna().all()
+          and bm_.star_note.str.contains("bright_source").all(), str(brs))
     vf = out / "galah_dr4_gaia_dr4_galah_validation.parquet"
     check("validation: published GALAH validation table, one row per spectrum, from this match table",
           vf.exists() and pq.read_metadata(vf).num_rows == len(m) and side(vf)["git"]["commit"] == ms["git"]["commit"])
@@ -88,9 +146,8 @@ def main():
           "; ".join(f"{r.sobject_id}={r.match_note}" for r in um.itertuples()))
     check("match: caveat rows have a caveat code, matched rows none",
           m.loc[m.match_status == "matched_with_caveat", "match_note"].str.contains(
-              "low_confidence|dr4_shared|close_pair|fainter_no_alternative|bright_source_position_only|manual|per_star_note").all()
-          and not m.loc[m.match_status == "matched", "match_note"].str.contains(
-              "low_confidence|dr4_shared|close_pair|fainter_no_alternative|bright_source_position_only|manual|per_star_note").any())
+              "|".join(ms["match_status_caveat_codes"])).all()
+          and not m.loc[m.match_status == "matched", "match_note"].str.contains("|".join(ms["match_status_caveat_codes"])).any())
     nid = m.match_method != "dr3_neighbourhood"
     check("match: Dr3Neighbourhood columns null unless id-matched",
           m.loc[nid, ["best_is_probable_match", "match_angular_distance_mas", "match_magnitude_difference"]].isna().all().all())
@@ -158,12 +215,12 @@ def main():
     check("counts table matches the table files", ok)
 
     g = read_gaia_source_pd(tdir / "gaia_source.parquet", columns=["sobject_id"])
-    in_gs = m.loc[matched, "dr4_in_gaia_source"]
+    in_gs = m.loc[matched, "gaiadr4_in_gaia_source"]
     gs_expected = set(m.loc[matched & (in_gs.reindex(m.index) != False), "sobject_id"])  # noqa: E712
     check("gaia_source has exactly the stars whose counterpart is in gaia_source",
           set(g.sobject_id) == gs_expected, f"{len(g):,} vs {len(gs_expected):,}")
     gfull = read_parquet_pd(tdir / "gaia_source.parquet", columns=["sobject_id", "gaiadr4_source_id", "row_origin",
-                            "dr4_duplicate_source_id", "parallax", "phot_g_mean_mag"]).set_index("sobject_id")
+                            "gaiadr4_duplicate_source_id", "parallax", "phot_g_mean_mag"]).set_index("sobject_id")
     oc = gfull.row_origin.value_counts().to_dict()
     isb = (m.match_method == "bright_source")
     n_dup = int((matched & (in_gs.reindex(m.index) == False) & ~isb).sum())  # noqa: E712
@@ -173,13 +230,13 @@ def main():
     fa = gfull[gfull.row_origin == "all_source: DR4 duplicate pair"]
     asx = read_parquet_pd(tdir / "all_source_astrometry.parquet", columns=["sobject_id", "parallax"]).set_index("sobject_id")
     mi = m.set_index("sobject_id")
-    hasdup = mi.loc[fa.index, "dr4_duplicate_loser_source_id"].notna()
-    check("gaia_source filled rows: ids, astrometry from all_source, G from the duplicate entry",
+    hasdup = mi.loc[fa.index, "gaiadr4_duplicate_source_id"].notna()
+    check("gaia_source filled rows: ids, astrometry from all_source, G from the duplicate entry (= best G)",
           (fa.gaiadr4_source_id == mi.loc[fa.index, "gaiadr4_source_id"]).all()
           and np.array_equal(fa.parallax.to_numpy(float), asx.loc[fa.index, "parallax"].to_numpy(float), equal_nan=True)
-          and (fa.dr4_duplicate_source_id[hasdup] == mi.loc[fa.index[hasdup], "dr4_duplicate_loser_source_id"]).all()
+          and (fa.gaiadr4_duplicate_source_id[hasdup] == mi.loc[fa.index[hasdup], "gaiadr4_duplicate_source_id"]).all()
           and np.allclose(fa.phot_g_mean_mag[hasdup].to_numpy(float),
-                          mi.loc[fa.index[hasdup], "dr4_duplicate_loser_phot_g_mean_mag"].to_numpy(float),
+                          mi.loc[fa.index[hasdup], "g_gaia_dr4"].to_numpy(float),
                           atol=1e-5, equal_nan=True), f"{len(fa)} rows, {int(hasdup.sum())} with a duplicate entry")
     a = set(read_parquet_pd(tdir / "all_source_astrometry.parquet", columns=["sobject_id"]).sobject_id)
     special = set()
@@ -239,7 +296,7 @@ def main():
               and d.gaiadr4_source_id.isna().sum() == (~matched).sum())
         check("dynamics: VOTable header valid (TOPCAT)", votable_header_ok(pq.read_schema(df)))
         gsd = read_gaia_source_pd(tdir / "gaia_source.parquet", columns=["sobject_id", "parallax", "pmra", "pmdec",
-                              "radial_velocity", "pmra_pmdec_corr"]).set_index("sobject_id")
+                              "radial_velocity", "pmra_pmdec_corr", "phot_g_mean_mag", "bp_rp"]).set_index("sobject_id")
         x = d[d.astrometry_source == "gaia_source"]
         ok = all(np.array_equal(x[c].to_numpy(float), gsd.loc[x.index, c].to_numpy(float), equal_nan=True)
                  for c in ["parallax", "pmra", "pmdec", "pmra_pmdec_corr"])
@@ -251,9 +308,14 @@ def main():
         check("dynamics: known-issue stars take parallax/pm from the adopted orbit row",
               len(x) == 9855 and np.allclose(x.parallax.to_numpy(float), nn.loc[x.index, "parallax"].to_numpy(float))
               and gsd.loc[x.index, "parallax"].isna().all(), f"{len(x):,} stars")
-        x = d[d.rv_source == "gaia_source"]
-        check("dynamics: gaia_source RV copied exactly",
-              np.array_equal(x.radial_velocity.to_numpy(float), gsd.loc[x.index, "radial_velocity"].to_numpy(float)))
+        esa = d.index.isin(gsd.index)
+        ok = all(np.array_equal(d.loc[esa, f"raw_{c}"].to_numpy(float), gsd.loc[d.index[esa], c].to_numpy(float), equal_nan=True)
+                 for c in ["phot_g_mean_mag", "bp_rp", "radial_velocity"]) \
+            and d.loc[~esa, ["raw_phot_g_mean_mag", "raw_bp_rp", "raw_radial_velocity"]].isna().all().all()
+        check("dynamics: raw_* equal ESA gaia_source exactly (null where ESA has no row)", ok, f"{int(esa.sum()):,} ESA rows")
+        x = d[d.photometry_source_gaia_dr4 == "gaia_source"]
+        check("dynamics: best photometry from gaia_source equals ESA's",
+              np.array_equal(x.g_gaia_dr4.to_numpy(float), x.raw_phot_g_mean_mag.to_numpy(float), equal_nan=True), f"{len(x):,}")
         ok = True
         for t in ["nss_acceleration_astro", "nss_non_linear_spectro", "nss_multiple_orbits", "rvs_two_body_orbit",
                   "vari_eclipsing_binary"]:
@@ -264,8 +326,66 @@ def main():
         check("dynamics: binary_evidence consistent with n_binary_evidence",
               (d.binary_evidence.fillna("").str.split(";").map(lambda v: len([e for e in v if e])) ==
                d.n_binary_evidence).all())
+    # publication catalogue: GALAH columns untouched, swapped columns hold the dynamics table's DR4 values
+    pf = out / "galah_dr4_allstar_gaiadr4.parquet"
+    if pf.exists():
+        check_publication(cfg, pf, out / "galah_dr4_gaia_dr4_dynamics_binarity.parquet")
     print(f"\n{sum(results)}/{len(results)} checks passed")
     sys.exit(0 if all(results) else 1)
+
+
+SWAPPED = {"phot_g_mean_mag": "g_gaia_dr4", "bp_rp": "bp_rp_gaia_dr4", "parallax": "parallax",
+           "parallax_error": "parallax_error", "ruwe": "ruwe", "rv_gaia_dr4": "radial_velocity_gaia_dr4",
+           "e_rv_gaia_dr4": "radial_velocity_error_gaia_dr4"}
+GALAH_DR3_NAME = {"rv_gaia_dr4": "rv_gaia_dr3", "e_rv_gaia_dr4": "e_rv_gaia_dr3"}
+
+
+def check_publication(cfg, pf, dynf, fits_path=None):
+    """Publication catalogue against GALAH allstar and the dynamics table (also used on the FITS copy)."""
+    from astropy.io import fits as F
+    gv = load_config("config/galah_validation.yaml")
+    t = pq.read_table(pf)
+    with F.open(path(gv["allstar"]), memmap=True) as h:
+        d = h[1].data
+        check("publication: one row per allstar row, same order",
+              t.num_rows == len(d) and np.array_equal(t["sobject_id"].to_numpy(), np.asarray(d["sobject_id"])))
+        swapped_dr3 = {GALAH_DR3_NAME.get(n, n) for n in SWAPPED}
+        bad = []
+        for n in d.columns.names:
+            if n in swapped_dr3:
+                continue
+            a = np.asarray(d[n]); b = t[n].to_numpy(zero_copy_only=False)
+            if a.dtype.kind in "SU":
+                ok = (np.char.rstrip(a.astype(str)) == b.astype(str)).all()
+            elif a.dtype.kind == "f":
+                ok = np.array_equal(a.astype(a.dtype.newbyteorder("=")), b, equal_nan=True)
+            else:
+                ok = (a == b).all()
+            if not ok:
+                bad.append(n)
+        check("publication: every unswapped GALAH column bit-identical to allstar", not bad,
+              f"{len(d.columns.names) - len(swapped_dr3)} columns" + (f", differ: {bad}" if bad else ""))
+        dyn = read_parquet_pd(dynf, ["sobject_id", "gaiadr4_source_id"] + sorted(set(SWAPPED.values()))).set_index("sobject_id")
+        dyn = dyn.loc[t["sobject_id"].to_numpy()]
+        ok_dyn, same_dr3 = [], []
+        for n, dn in SWAPPED.items():
+            x = t[n].to_numpy(zero_copy_only=False).astype(float)
+            if not np.array_equal(x, dyn[dn].to_numpy(float), equal_nan=True):
+                ok_dyn.append(n)
+            if np.array_equal(x, np.asarray(d[GALAH_DR3_NAME.get(n, n)], float), equal_nan=True):
+                same_dr3.append(n)
+        pid = pd.Series(t["gaiadr4_source_id"].to_pylist(), dtype="Int64")      # to_pylist keeps int64 exact
+        idok = pid.fillna(-1).to_numpy().tolist() == dyn.gaiadr4_source_id.fillna(-1).to_numpy().tolist()
+        check("publication: gaiadr4_source_id and swapped columns equal the dynamics table's DR4 values",
+              idok and not ok_dyn, f"differ: {ok_dyn}" if ok_dyn else ", ".join(SWAPPED))
+        check("publication: swapped columns do not hold GALAH's Gaia DR3 values", not same_dr3, str(same_dr3))
+        if fits_path is not None and pathlib.Path(fits_path).exists():
+            with F.open(fits_path, memmap=True) as fh:
+                fd = fh[1].data
+                bad = [n for n in SWAPPED if not np.array_equal(np.asarray(fd[n], float),
+                       t[n].to_numpy(zero_copy_only=False).astype(np.asarray(fd[n]).dtype).astype(float), equal_nan=True)
+                       or np.array_equal(np.asarray(fd[n], float), np.asarray(d[GALAH_DR3_NAME.get(n, n)], float), equal_nan=True)]
+                check("publication FITS: swapped columns equal the Parquet (DR4), not GALAH's DR3 values", not bad, str(bad))
 
 
 if __name__ == "__main__":
