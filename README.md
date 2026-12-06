@@ -114,7 +114,7 @@ stars that have rows in them: join those with "All from 1".
    ESA's, uncorrected, so the publication catalogue's `parallax` (DR4) replaces a corrected value with an uncorrected one.
    Raw DR4 − raw DR3 parallax is −0.038 mas (median; G +0.017 mag, BP-RP +0.007 mag):
    [reports/validation/README.md](reports/validation/README.md#gaia-dr3-vs-gaia-dr4-g-bp-rp-ruwe-parallax).
-14. **GALAH's G, BP-RP and parallax are Gaia DR3 values.** Where DR3 and DR4 parallaxes disagree, DR3 is usually the poor one
+14. **GALAH's G, BP-RP and parallax come from Gaia DR3 (parallax corrected, item 13).** Where DR3 and DR4 parallaxes disagree, DR3 is usually the poor one
    (DR3 RUWE > 1.4 for 99%). GALAH does not analyse hot stars (Teff > 8000 K).
 15. **`match_flags`** is a bitmask of `match_note`'s codes (bit list in [docs/schema.md](docs/schema.md) and the
    match sidecar `match_flags_bits`), e.g. `(match_flags & 2**2) != 0` selects `close_pair_brighter`. `star_note`
