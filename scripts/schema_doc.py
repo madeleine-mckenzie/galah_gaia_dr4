@@ -104,8 +104,8 @@ def main():
     m = docs[order[0]]
     sec = ["<!-- schema:start -->", "## Table schema", "",
            "Generated from the files by `scripts/schema_doc.py`; every column of every product is in "
-           f"[{sfile}]({sfile}).", "",
-           "| product (`data/output/`) | rows | columns | content |", "|---|---|---|---|"]
+           f"[{sfile.split('/')[-1] if dr3 else sfile}]({slink}).", "",
+           f"| product (`{xc['output_dir']}/`) | rows | columns | content |", "|---|---|---|---|"]
     for name in order:
         sec.append(f"| [`{name}`]({slink}#{name}) | {nrows[name]:,} | {len(docs[name]['rows'])} | {md_escape(docs[name]['title'])} |")
     sec += ["", f"### `{order[0]}` ({nrows[order[0]]:,} rows)", "", table_md(m["rows"]), "", "<!-- schema:end -->"]

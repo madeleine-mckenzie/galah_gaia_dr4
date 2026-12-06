@@ -210,6 +210,16 @@ galah_dr4_gaia_dr4_galah_validation:
 galah_dr3_gaia_dr4_match:
   title: "Match table: one row per GALAH DR3 spectrum (588,571; GALAH_DR3_main_allstar_v2)"
   columns:
+    tmass_id: "2MASS designation (GALAH DR3 star_id; blank for 4 spectra)"
+    gaiadr3_source_id: "Gaia DR3 source_id (GALAH DR3 dr3_source_id, Gaia eDR3 = DR3 ids; null for 107 spectra)"
+    correction: "Change made after the DR3-id match (null otherwise): dr4_duplicate_pair_rematch, g_from_duplicate_loser, close_pair_brighter; every examined star is in galah_dr3_gaia_dr4_match_corrections"
+    ra: "GALAH DR3 ra_dr2 [deg]: Gaia DR2 position at J2015.5 for spectra with a Gaia id, 2MASS position (J2000) for the 107 without (epoch: see match_sep_arcsec)"
+    dec: "GALAH DR3 dec_dr2 [deg]: Gaia DR2 position at J2015.5 for spectra with a Gaia id, 2MASS position (J2000) for the 107 without"
+    phot_g_mean_mag_gaia_dr3: "Raw Gaia DR3 G of gaiadr3_source_id from the Gaia DR3 archive (GALAH DR3 has no G column) [mag]"
+    bp_rp_gaia_dr3: "Raw Gaia DR3 BP-RP of gaiadr3_source_id from the Gaia DR3 archive [mag]"
+    position_bad: "GALAH ra/dec judged wrong (position_bad_tmass); false for every GALAH DR3 spectrum (the GALAH DR4 2021 position issue postdates DR3)"
+    pos_centre: "Position match: centre used, galah (GALAH ra/dec at its epoch: J2015.5, or J2000 for the 107 spectra without a Gaia id)"
+    match_sep_arcsec: "GALAH ra/dec vs the counterpart moved with DR4 pm to the epoch of ra/dec (J2015.5 with a Gaia id, J2000 without) [arcsec] (bright_source: without pm, none published)"
     galah_dr4_sobject_id: "sobject_id of the same star in GALAH DR4 allstar (linked by tmass_id = GALAH DR3 star_id, else by gaiadr3_source_id); null if the star is not in GALAH DR4. Not the same spectrum: DR4 re-reduced the observations and keeps one spectrum per star"
     in_galah_dr4: "True if the star is in GALAH DR4 allstar (galah_dr4_sobject_id not null)"
     gaiadr4_source_id_galah_dr4: "gaiadr4_source_id that the GALAH DR4 x Gaia DR4 match table gives for galah_dr4_sobject_id; null if not in GALAH DR4 or unmatched there"

@@ -530,20 +530,28 @@ def main():
                                "t4": np.char.strip(np.asarray(h[1].data["tmass_id"]).astype(str)),
                                "g4": np.asarray(h[1].data["gaiadr3_source_id"]).astype(np.int64)})
         bad = {"", "Checked_No_2MASS", "VESTA"}
-        by_t = d4[~d4.t4.isin(bad)].drop_duplicates("t4").set_index("t4").s4
-        by_g = d4[d4.g4 > 0].drop_duplicates("g4").set_index("g4").s4
-        s4 = pub.tmass_id.map(by_t)
-        gid = pub.gaiadr3_source_id.astype("Int64")
-        s4 = s4.where(s4.notna(), gid.map(by_g))
-        pub["galah_dr4_sobject_id"] = s4.astype("Int64")
+        # exact joins only: Series.map on nullable ids goes through float64 and links ids 128 apart (19-digit Gaia ids)
+        by_t = d4[~d4.t4.isin(bad)].drop_duplicates("t4").rename(columns={"t4": "tmass_id", "s4": "s4_t"})[["tmass_id", "s4_t"]]
+        by_g = d4[d4.g4 > 0].drop_duplicates("g4")[["g4", "s4"]]
+        lnk = pub[["tmass_id", "gaiadr3_source_id"]].copy()
+        lnk["g"] = lnk.gaiadr3_source_id.astype("Int64").fillna(-1).to_numpy(np.int64)
+        lnk = lnk.merge(by_t, on="tmass_id", how="left", validate="many_to_one")
+        lnk = lnk.merge(by_g.rename(columns={"g4": "g", "s4": "s4_g"}), on="g", how="left", validate="many_to_one")
+        assert len(lnk) == len(pub)
+        s4 = lnk.s4_t.astype("Int64").fillna(lnk.s4_g.astype("Int64"))
+        pub["galah_dr4_sobject_id"] = s4.to_numpy()
         pub["in_galah_dr4"] = pub.galah_dr4_sobject_id.notna()
-        m4 = read_parquet_pd(path(lk["match"]), ["sobject_id", "gaiadr4_source_id"]).set_index("sobject_id").gaiadr4_source_id
-        pub["gaiadr4_source_id_galah_dr4"] = pub.galah_dr4_sobject_id.map(m4).astype("Int64")
+        m4 = read_parquet_pd(path(lk["match"]), ["sobject_id", "gaiadr4_source_id"]).rename(
+            columns={"sobject_id": "galah_dr4_sobject_id", "gaiadr4_source_id": "gaiadr4_source_id_galah_dr4"})
+        m4["galah_dr4_sobject_id"] = m4.galah_dr4_sobject_id.astype("Int64")
+        pub["gaiadr4_source_id_galah_dr4"] = pub[["galah_dr4_sobject_id"]].merge(
+            m4, on="galah_dr4_sobject_id", how="left", validate="many_to_one").gaiadr4_source_id_galah_dr4.astype("Int64").to_numpy()
+        for c4 in ["galah_dr4_sobject_id", "gaiadr4_source_id_galah_dr4"]:
+            pub[c4] = pub[c4].astype("Int64")
         both = pub.gaiadr4_source_id.notna() & pub.gaiadr4_source_id_galah_dr4.notna()
         pub["same_counterpart_as_galah_dr4"] = pd.array(np.where(both, pub.gaiadr4_source_id == pub.gaiadr4_source_id_galah_dr4,
                                                                   None), dtype="boolean")
-        mc["galah_dr4_link"] = {"in_galah_dr4": int(pub.in_galah_dr4.sum()), "linked_by_gaia_id_only": int((pub.tmass_id.map(by_t).isna()
-                                & pub.in_galah_dr4).sum()), "both_matched": int(both.sum()),
+        mc["galah_dr4_link"] = {"in_galah_dr4": int(pub.in_galah_dr4.sum()), "linked_by_gaia_id_only": int((lnk.s4_t.isna().to_numpy() & pub.in_galah_dr4.to_numpy()).sum()), "both_matched": int(both.sum()),
                                 "same_counterpart": int(pub.same_counterpart_as_galah_dr4.sum())}
         print("GALAH DR4 link:", mc["galah_dr4_link"], flush=True)
     write_match_table(pub, odir / prod("match.parquet"), **meta, counts=mc,

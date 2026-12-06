@@ -162,6 +162,34 @@ def main():
         check("match FITS: same row count and commit as Parquet",
               n_fits == len(m) and side(fits)["git"]["commit"] == ms["git"]["commit"],
               f"FITS rows {n_fits:,}, commit {side(fits)['git']['commit'][:7]}")
+    lk = cfg.get("galah_dr4_link")
+    if lk:   # GALAH DR3 run: link columns exact (ids compared as int64, never through float64)
+        from astropy.io import fits as F
+        with F.open(path(lk["allstar"]), memmap=True) as h:
+            d4 = pd.DataFrame({"galah_dr4_sobject_id": np.asarray(h[1].data["sobject_id"]).astype(np.int64),
+                               "t4": np.char.strip(np.asarray(h[1].data["tmass_id"]).astype(str)),
+                               "g4": np.asarray(h[1].data["gaiadr3_source_id"]).astype(np.int64)})
+        m4 = read_parquet_pd(path(lk["match"]), ["sobject_id", "gaiadr4_source_id"]).rename(
+            columns={"sobject_id": "galah_dr4_sobject_id", "gaiadr4_source_id": "x4"})
+        L = m[m.in_galah_dr4][["tmass_id", "gaiadr3_source_id", "galah_dr4_sobject_id", "gaiadr4_source_id_galah_dr4"]].copy()
+        L["galah_dr4_sobject_id"] = L.galah_dr4_sobject_id.astype(np.int64)
+        m4["galah_dr4_sobject_id"] = m4.galah_dr4_sobject_id.astype(np.int64)
+        L = L.merge(d4, on="galah_dr4_sobject_id", how="left").merge(m4, on="galah_dr4_sobject_id", how="left")
+        g3 = L.gaiadr3_source_id.astype("Int64").fillna(-1).to_numpy(np.int64)
+        key_ok = (L.tmass_id.to_numpy() == L.t4.to_numpy()) | (g3 == L.g4.to_numpy(np.int64))
+        x_ok = (L.gaiadr4_source_id_galah_dr4.astype("Int64").fillna(-1).to_numpy(np.int64)
+                == L.x4.astype("Int64").fillna(-1).to_numpy(np.int64))
+        notin = m[~m.in_galah_dr4]
+        t_set = set(d4.t4) - {"", "Checked_No_2MASS", "VESTA"}; g_set = set(d4.g4[d4.g4 > 0].tolist())
+        leak = int(notin.tmass_id.isin(t_set).sum() + notin.gaiadr3_source_id.dropna().astype(np.int64).isin(g_set).sum())
+        sc = m.same_counterpart_as_galah_dr4
+        both = m.gaiadr4_source_id.notna() & m.gaiadr4_source_id_galah_dr4.notna()
+        sc_ok = (sc.isna() == ~both).all() and (sc[both].to_numpy(bool) == (m.gaiadr4_source_id[both].to_numpy(np.int64)
+                                                                           == m.gaiadr4_source_id_galah_dr4[both].to_numpy(np.int64))).all()
+        check("GALAH DR4 link: every linked row shares the 2MASS or DR3 id exactly, DR4 counterpart copied exactly, "
+              "unlinked rows have no key in GALAH DR4, same_counterpart consistent",
+              key_ok.all() and x_ok.all() and leak == 0 and sc_ok,
+              f"key mismatches {int((~key_ok).sum())}, counterpart mismatches {int((~x_ok).sum())}, unlinked with a key {leak}")
     star_id = m.loc[matched].set_index("sobject_id").gaiadr4_source_id.astype(np.int64)
 
     files = sorted(tdir.glob("*.parquet"))
