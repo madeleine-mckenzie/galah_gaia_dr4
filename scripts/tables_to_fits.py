@@ -33,6 +33,11 @@ def int_col(arr, name, dtype):
     return MaskedColumn(vals, mask=mask, name=name, fill_value=fill), f"TNULL={fill}"
 
 
+def str_bytes(arr):
+    """String column as a fixed-width bytes array (UTF-8; nulls -> b'')."""
+    return np.array([x.encode("utf-8") for x in pc.fill_null(arr, "").to_pylist()], dtype=bytes)
+
+
 def convert_column(arr: pa.ChunkedArray, name: str):
     arr = arr.combine_chunks() if isinstance(arr, pa.ChunkedArray) else arr
     t = arr.type
@@ -48,7 +53,9 @@ def convert_column(arr: pa.ChunkedArray, name: str):
         c.fill_value = -1
         return c, "bool with nulls -> int16 0/1, TNULL=-1"
     if pa.types.is_string(t) or pa.types.is_large_string(t):
-        return Column(np.array(pc.fill_null(arr, "").to_pylist(), dtype=str), name=name), \
+        # bytes (1 byte/char), not numpy unicode (4 bytes/char): spec_sobject_ids in the validation table is up to
+        # 3,295 chars, i.e. 12 GB per column as unicode, which made this job thrash at its memory limit
+        return Column(str_bytes(arr), name=name), \
             (f"{arr.null_count} null -> ''" if arr.null_count else None)
     if pa.types.is_list(t) or pa.types.is_large_list(t):
         vt = t.value_type
@@ -131,9 +138,10 @@ def check(pt: pa.Table, fits_path, notes):
             v[pmask] = 0
             assert np.array_equal(p, v), f"{name}: values differ"
         elif pa.types.is_string(t):
-            p = np.array(pc.fill_null(a, "").to_pylist(), dtype=str)
-            v = np.char.rstrip(np.asarray(f).astype(str))
-            assert np.array_equal(np.char.rstrip(p), v), f"{name}: strings differ"
+            p = np.char.rstrip(str_bytes(a))
+            v = np.asarray(f)
+            v = np.char.rstrip(v if v.dtype.kind == "S" else np.char.encode(v, "utf-8"))
+            assert np.array_equal(p, v), f"{name}: strings differ"
         else:  # lists: compare flattened non-null contents
             if pa.types.is_string(t.value_type):
                 continue
