@@ -4,7 +4,9 @@ table row for the matched stars. Runs on Sherlock against the KIPAC Gaia DR4 mir
 
 ## TL;DR
 
-**Short version: [reports/TLDR.md](reports/TLDR.md).**
+**Short version: [reports/TLDR.md](reports/TLDR.md).** **Status: under review**; open items in
+[docs/REVIEW_TODO.md](docs/REVIEW_TODO.md) (notably: 301 close pairs to be relinked to their brighter component,
+and the publication catalogue `galah_dr4_allstar_gaiadr4` still to be added to the pipeline).
 
 **What was done**
 - Every GALAH DR4 spectrum is matched to Gaia DR4 or has a vetted reason why not: **917,585 of 917,588** matched.

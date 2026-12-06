@@ -1,5 +1,7 @@
 # TL;DR: GALAH DR4 × Gaia DR4 crossmatch (production run, 2026-12-05)
 
+> **Under review.** Decided changes not yet applied and items still to check: [../docs/REVIEW_TODO.md](../docs/REVIEW_TODO.md).
+
 **Every one of the 917,588 GALAH DR4 spectra is matched to Gaia DR4 or has a vetted reason why not.**
 
 | | spectra |
