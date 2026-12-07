@@ -48,15 +48,15 @@ Each file: `sobject_id`, `gaiadr4_source_id`, `galah_role`, then the table's own
 | nss_non_linear_spectro    | one-to-one    |   2376 |          2376 |       0.004  |             0 |                   1 |                0 |          42 |              1 |      0.3  |
 | vari_rrlyrae              | one-to-one    |    274 |           274 |       0.0005 |             0 |                   1 |                0 |         116 |             12 |      0.25 |
 | vari_cepheid              | one-to-one    |     39 |            39 |       0.0001 |             0 |                   1 |                0 |         128 |             12 |      0.14 |
-| bright_source_astrometry  | one-to-one    |      3 |             3 |       0      |             0 |                   1 |                0 |          62 |              0 |      0.06 |
 | nss_vim_fl                | one-to-one    |     73 |            73 |       0.0001 |             0 |                   1 |                0 |          34 |              1 |      0.06 |
+| bright_source_astrometry  | one-to-one    |      3 |             3 |       0      |             0 |                   1 |                0 |          62 |              0 |      0.06 |
 | vari_yso                  | one-to-one    |    563 |           563 |       0.001  |             0 |                   1 |                0 |          12 |              0 |      0.05 |
 | vari_compact_companion    | dropped       |      9 |             9 |       0      |             0 |                   1 |                0 |          26 |              6 |      0.03 |
 | vari_planetary_transit    | dropped       |     38 |            38 |       0.0001 |             0 |                   1 |                0 |           7 |              0 |      0.02 |
 | gaia_source_environment   | no GALAH rows |      0 |             0 |       0      |             0 |                   0 |              nan |          33 |              0 |      0    |
-| vari_pms_oscillator       | no GALAH rows |      0 |             0 |       0      |             0 |                   0 |              nan |          11 |              7 |      0    |
-| vari_microlensing         | no GALAH rows |      0 |             0 |       0      |             0 |                   0 |              nan |          70 |              0 |      0    |
 | vari_agn                  | no GALAH rows |      0 |             0 |       0      |             0 |                   0 |              nan |          27 |              0 |      0    |
+| vari_microlensing         | no GALAH rows |      0 |             0 |       0      |             0 |                   0 |              nan |          70 |              0 |      0    |
+| vari_pms_oscillator       | no GALAH rows |      0 |             0 |       0      |             0 |                   0 |              nan |          11 |              7 |      0    |
 | crowded_field_source      | no GALAH rows |      0 |             0 |       0      |             0 |                   0 |              nan |          83 |              0 |      0    |
 
 ## Row-selection flags (scripts/tables_flags.py)

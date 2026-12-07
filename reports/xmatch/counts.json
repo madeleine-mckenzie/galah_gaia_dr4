@@ -8,7 +8,8 @@
   "matched_bright_source": 2,
   "unmatched": 3,
   "unmatched_by_reason": {
-   "no_dr3_id;no_source_within_radius": 2,
+   "vetted_not_in_gaia_dr4;position_match_skipped": 1,
+   "no_dr3_id;no_source_within_radius": 1,
    "dr3_id_inconsistent;no_source_within_radius": 1
   },
   "same_id_as_dr3": 884072,

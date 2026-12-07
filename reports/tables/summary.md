@@ -47,17 +47,17 @@ Each file: `sobject_id`, `gaiadr4_source_id`, `galah_role`, then the table's own
 | vari_flaring_star         | one-to-one    |   1160 |          1160 |       0.0013 |             0 |                   1 |                0 |          37 |             32 |      0.86 |
 | nss_non_linear_spectro    | one-to-one    |   3794 |          3794 |       0.0041 |             0 |                   1 |                0 |          42 |              1 |      0.45 |
 | vari_rrlyrae              | one-to-one    |    425 |           425 |       0.0005 |             0 |                   1 |                0 |         116 |             12 |      0.32 |
-| vari_cepheid              | one-to-one    |    123 |           123 |       0.0001 |             0 |                   1 |                0 |         128 |             12 |      0.18 |
 | vari_yso                  | one-to-one    |   2869 |          2869 |       0.0031 |             0 |                   1 |                0 |          12 |              0 |      0.18 |
+| vari_cepheid              | one-to-one    |    123 |           123 |       0.0001 |             0 |                   1 |                0 |         128 |             12 |      0.18 |
 | crowded_field_source      | dropped       |      1 |             1 |       0      |             0 |                   1 |                0 |          83 |              0 |      0.08 |
 | nss_vim_fl                | one-to-one    |    121 |           121 |       0.0001 |             0 |                   1 |                0 |          34 |              1 |      0.07 |
 | bright_source_astrometry  | one-to-one    |      2 |             2 |       0      |             0 |                   1 |                0 |          62 |              0 |      0.06 |
-| vari_compact_companion    | dropped       |     17 |            17 |       0      |             0 |                   1 |                0 |          26 |              6 |      0.04 |
 | gaia_source_environment   | one-to-one    |      4 |             4 |       0      |             0 |                   1 |                0 |          33 |              0 |      0.04 |
-| vari_pms_oscillator       | dropped       |      6 |             6 |       0      |             0 |                   1 |                0 |          11 |              7 |      0.02 |
+| vari_compact_companion    | dropped       |     17 |            17 |       0      |             0 |                   1 |                0 |          26 |              6 |      0.04 |
 | vari_planetary_transit    | dropped       |     57 |            57 |       0.0001 |             0 |                   1 |                0 |           7 |              0 |      0.02 |
-| vari_microlensing         | no GALAH rows |      0 |             0 |       0      |             0 |                   0 |              nan |          70 |              0 |      0    |
+| vari_pms_oscillator       | dropped       |      6 |             6 |       0      |             0 |                   1 |                0 |          11 |              7 |      0.02 |
 | vari_agn                  | no GALAH rows |      0 |             0 |       0      |             0 |                   0 |              nan |          27 |              0 |      0    |
+| vari_microlensing         | no GALAH rows |      0 |             0 |       0      |             0 |                   0 |              nan |          70 |              0 |      0    |
 
 ## Row-selection flags (scripts/tables_flags.py)
 

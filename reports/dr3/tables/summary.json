@@ -585,21 +585,6 @@
   "frac_galah":0.0001
  },
  {
-  "table":"bright_source_astrometry",
-  "rows":3,
-  "extracted_rows":3.0,
-  "galah_stars":3,
-  "max_rows_per_star":1,
-  "stars_multi":0,
-  "secondary_rows":0.0,
-  "size_mb":0.06,
-  "n_columns":62,
-  "list_columns":0,
-  "dropped":null,
-  "kind":"one-to-one",
-  "frac_galah":0.0
- },
- {
   "table":"nss_vim_fl",
   "rows":73,
   "extracted_rows":73.0,
@@ -613,6 +598,21 @@
   "dropped":null,
   "kind":"one-to-one",
   "frac_galah":0.0001
+ },
+ {
+  "table":"bright_source_astrometry",
+  "rows":3,
+  "extracted_rows":3.0,
+  "galah_stars":3,
+  "max_rows_per_star":1,
+  "stars_multi":0,
+  "secondary_rows":0.0,
+  "size_mb":0.06,
+  "n_columns":62,
+  "list_columns":0,
+  "dropped":null,
+  "kind":"one-to-one",
+  "frac_galah":0.0
  },
  {
   "table":"vari_yso",
@@ -675,7 +675,7 @@
   "frac_galah":0.0
  },
  {
-  "table":"vari_pms_oscillator",
+  "table":"vari_agn",
   "rows":0,
   "extracted_rows":null,
   "galah_stars":0,
@@ -683,8 +683,8 @@
   "stars_multi":0,
   "secondary_rows":null,
   "size_mb":0.0,
-  "n_columns":11,
-  "list_columns":7,
+  "n_columns":27,
+  "list_columns":0,
   "dropped":null,
   "kind":"no GALAH rows",
   "frac_galah":0.0
@@ -705,7 +705,7 @@
   "frac_galah":0.0
  },
  {
-  "table":"vari_agn",
+  "table":"vari_pms_oscillator",
   "rows":0,
   "extracted_rows":null,
   "galah_stars":0,
@@ -713,8 +713,8 @@
   "stars_multi":0,
   "secondary_rows":null,
   "size_mb":0.0,
-  "n_columns":27,
-  "list_columns":0,
+  "n_columns":11,
+  "list_columns":7,
   "dropped":null,
   "kind":"no GALAH rows",
   "frac_galah":0.0
