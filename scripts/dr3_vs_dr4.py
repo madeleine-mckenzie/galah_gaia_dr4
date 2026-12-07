@@ -5,7 +5,8 @@ DR3 values: raw Gaia DR3 gaia_source of GALAH's DR3 id, from the KIPAC DR3 mirro
 Lindegren et al. 2021 zero-point correction). The allstar-minus-raw-DR3 differences are reported too
 (reports/validation/galah_vs_raw_dr3.csv). Spectra with id_bad (wrong GALAH DR3 id) are left out.
 DR4 values: the dynamics table's best values `g_gaia_dr4`, `bp_rp_gaia_dr4` (brighter entry of a DR4 duplicate pair),
-`ruwe`, `parallax`(`_error`) (from the adopted orbit for the 9,855 known-issue stars; see `astrometry_source`).
+`ruwe`, `parallax`(`_error`) (ESA raw; from the NSS solution for the known-issue stars, see `astrometry_source`). Also
+reported: corrected DR4 (`parallax_corrected`) minus GALAH allstar's corrected DR3 parallax.
 One row per GALAH spectrum, matched stars only. Writes reports/validation/figs/04_dr3_vs_dr4.png and
 reports/validation/dr3_vs_dr4.csv (the numbers quoted in reports/validation/README.md).
 Usage (compute node): python scripts/dr3_vs_dr4.py [--products data/output]
@@ -45,7 +46,7 @@ def main():
     mt = read_parquet_pd(P / prod("match.parquet"), ["sobject_id", "gaiadr3_source_id", "id_bad"])
     dy = read_parquet_pd(P / prod("dynamics_binarity.parquet"),
                          ["sobject_id", "gaiadr4_source_id", "g_gaia_dr4", "bp_rp_gaia_dr4", "ruwe", "parallax", "parallax_error",
-                          "photometry_source_gaia_dr4", "astrometry_source"])
+                          "photometry_source_gaia_dr4", "astrometry_source", "parallax_corrected"])
     d = dy[dy.gaiadr4_source_id.notna()].merge(mt, on="sobject_id", validate="one_to_one")
     d = d[~d.id_bad.fillna(False).astype(bool)].merge(st, on="sobject_id", validate="one_to_one")
     d = d.merge(raw, on="gaiadr3_source_id", how="left", validate="many_to_one")
@@ -84,6 +85,9 @@ def main():
             r["|d|/sigma > 5"] = int((z[ok] > 5).sum())
             r["|d|/sigma > 5 (DR3 RUWE<1.4)"] = int((z[ok & clean3] > 5).sum())
             r["median sigma DR4/DR3"] = np.median((f("parallax_error") / f("dr3_parallax_error"))[both])
+            cc = f("parallax_corrected") - f("galah_parallax"); okc = np.isfinite(cc)
+            r["median corrected DR4 - corrected DR3 (GALAH allstar)"] = np.median(cc[okc])
+            r["same, DR3 RUWE<1.4"] = np.median(cc[okc & clean3])
         rows.append(r)
     tab = pd.DataFrame(rows)
     out = REPO / "reports/validation"; tab.to_csv(out / "dr3_vs_dr4.csv", index=False)

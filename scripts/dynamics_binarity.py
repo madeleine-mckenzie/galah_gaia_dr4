@@ -8,7 +8,10 @@ Rules (config `dynamics`):
   astrometry  gaia_source; if its parallax is null and the star has an nss_two_body_orbit row with
               adopted_in_gaia_source (DR4 known issue for OrbitalPoorlyConstrained / AstroSpectroSB2), that
               row's ra/dec/parallax/pm and errors (correlations null); if the counterpart is not in gaia_source
-              (DR4 duplicate pairs), all_source_astrometry. `astrometry_source` says which.
+              (DR4 duplicate pairs), all_source_astrometry; if still null and astrometry_origin is
+              nss_acceleration_astro (DR4 known issue for JerkColour), the counterpart's JerkColour row.
+              `astrometry_source` says which. parallax_corrected = parallax - tentative_parallax_bias (ESA's bias
+              from gaia_source, else all_source_astrometry).
   photometry  g_gaia_dr4 / bp_rp_gaia_dr4 / photometry_source_gaia_dr4 from the match table (one definition: the
               counterpart's gaia_source values, or for a star DR4 published twice, the brighter of its two entries).
   RV          radial_velocity_gaia_dr4, in this order: the duplicate entry's valid radial_velocity_single when the
@@ -120,6 +123,19 @@ def main():
         res.loc[fix, c] = adopted.loc[fix, c].to_numpy()
     res.loc[fix, CORR] = np.nan
     res.loc[fix, "astrometry_source"] = "nss_two_body_orbit"
+    # DR4 known issue: gaia_source has no parallax/pm for every JerkColour (nss_acceleration_astro) solution either;
+    # take them from the counterpart's own JerkColour row (correlations null, as for the orbit stars)
+    acc = rd("nss_acceleration_astro", ["sobject_id", "source_id", "solution_type"] + AST)
+    acc = acc[acc.solution_type == "JerkColour"].merge(
+        res[["gaiadr4_source_id"]].reset_index(), on="sobject_id", how="inner")
+    acc = acc[acc.source_id.astype(np.int64) == acc.gaiadr4_source_id.astype(np.int64)].set_index("sobject_id")
+    assert acc.index.is_unique
+    fixa = res.index[res.parallax.isna() & (res.astrometry_origin == "nss_acceleration_astro").fillna(False)
+                     & res.index.isin(acc.index)]
+    for c in AST:
+        res.loc[fixa, c] = acc.loc[fixa, c].to_numpy()
+    res.loc[fixa, CORR] = np.nan
+    res.loc[fixa, "astrometry_source"] = "nss_acceleration_astro"
     asa = rd("all_source_astrometry", ["sobject_id"] + AST + CORR + ["ruwe", "astrometric_excess_noise",
                                                                       "ipd_frac_multi_peak",
                                                                       "ipd_gof_harmonic_amplitude"]).set_index("sobject_id")
@@ -129,9 +145,29 @@ def main():
     res.loc[miss, "astrometry_source"] = "all_source_astrometry"
     meta["astrometry_source"] = (None, "Where ra..pmdec_error and the correlations come from: gaia_source; "
                                        "nss_two_body_orbit (adopted row; DR4 known issue, correlations null); "
+                                       "nss_acceleration_astro (the counterpart's JerkColour row; DR4 known issue, "
+                                       "correlations null); "
                                        "all_source_astrometry (counterpart not in gaia_source)")
     for c in AST + CORR:
         meta[c] = (meta[c][0], meta[c][1].replace("gaia_source: ", "") + " (source: astrometry_source)")
+    # parallax bias (Lindegren et al. 2026): ESA's tentative_parallax_bias of the counterpart, from gaia_source, else from
+    # all_source_astrometry (same function of G, colour, position; gaia_source has none for SEAPipe solutions and the DR4
+    # validation paper recommends the AGIS value for them). Applies to NSS parallaxes too (DR4 binary processing paper).
+    tb = read_gaia_source_pd(T / "gaia_source.parquet", ["sobject_id", "tentative_parallax_bias"], esa_only=False
+                             ).set_index("sobject_id").tentative_parallax_bias
+    ab = rd("all_source_astrometry", ["sobject_id", "source_id", "tentative_parallax_bias"])
+    ab = ab.merge(res[["gaiadr4_source_id"]].reset_index(), on="sobject_id")
+    ab = ab[ab.source_id.astype(np.int64) == ab.gaiadr4_source_id.astype(np.int64)].drop_duplicates("sobject_id").set_index("sobject_id")
+    bias = tb.reindex(res.index).astype(float)
+    bias = bias.where(bias.notna(), ab.tentative_parallax_bias.reindex(res.index).astype(float))
+    res["tentative_parallax_bias"] = bias.where(res.parallax.notna())
+    res["parallax_corrected"] = res.parallax - res.tentative_parallax_bias
+    meta["tentative_parallax_bias"] = ("mas", "ESA's tentative parallax bias (measured minus true; Lindegren et al. 2026) of the "
+                                       "counterpart: gaia_source, else all_source_astrometry (SEAPipe and DR4 duplicate-pair "
+                                       "counterparts); null where parallax is null")
+    meta["parallax_corrected"] = ("mas", "parallax - tentative_parallax_bias: zero-point-corrected Gaia DR4 parallax (use for "
+                                  "distances; parallax is ESA's raw value). ESA calls the bias tentative: less reliable for "
+                                  "very red stars")
 
     # --- RV -------------------------------------------------------------------------------------------
     rcols = ["radial_velocity_single", "radial_velocity_single_error", "radial_velocity_single_is_valid",

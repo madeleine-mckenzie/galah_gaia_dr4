@@ -54,7 +54,8 @@ table row for the matched stars. Runs on Sherlock against the KIPAC Gaia DR4 mir
 units and descriptions shown in TOPCAT):
 - Astrometry (ra, dec, parallax, pm, errors, all 10 correlations; epoch J2017.5) and RV, plus `ruwe`, IPD and
   RV-variability statistics (`rv_chisq_pvalue`, `rv_amplitude_robust`, `rv_uwe`, `fraction_double_lined`, ...).
-  Gaps filled: 9,855 known-issue stars take parallax/pm from their adopted orbit, 595 counterparts outside
+  Gaps filled: 59,095 known-issue stars take parallax/pm from their NSS solution (9,855 from the adopted
+  `nss_two_body_orbit` row, 49,240 from their JerkColour `nss_acceleration_astro` row), 595 counterparts outside
   `gaia_source` from `all_source_astrometry`; 893 RVs from the duplicate entry's valid `radial_velocity_single` (invalid values are never used). `astrometry_source` / `rv_source_gaia_dr4` say which.
   G, BP-RP and RV are the best values (`g_gaia_dr4`, `bp_rp_gaia_dr4`, `radial_velocity_gaia_dr4`; rules in the
   script docstring); `raw_phot_g_mean_mag`, `raw_bp_rp`, `raw_radial_velocity(_error)` are ESA's gaia_source values.
@@ -71,9 +72,18 @@ IPD diagnostics from the preferred entry, photometry and RV from the duplicate e
 `no DR4 counterpart` (3 blank rows). Other tables keep only
 stars that have rows in them: join those with "All from 1".
 
+**Use `parallax_corrected` for distances.** Gaia DR4 parallaxes are biased by about −0.06 mas for GALAH stars
+(ESA's `tentative_parallax_bias`, Lindegren et al. 2026; measured minus true, so subtract it). The dynamics table
+has ESA's raw `parallax`, `tentative_parallax_bias` and `parallax_corrected = parallax − tentative_parallax_bias`;
+the bias applies to NSS parallaxes too, and for SEAPipe solutions it is taken from `all_source_astrometry`
+(6 crowded-field / SEAPipe stars have none). With it, DR4 − DR3 (both corrected) is −0.008 mas (median), flat within
+±0.01 mas over G 9–17, BP−RP 0–3 and declination. ESA calls it tentative: less reliable for very red stars.
+
 **Be aware of**
-1. **9,855 stars have no parallax or proper motion in `gaia_source`** (DR4 known issue for two binary
-   solution types). Take them from `tables/nss_two_body_orbit.parquet`, row with `adopted_in_gaia_source`.
+1. **59,095 stars have no parallax or proper motion in `gaia_source`** (DR4 known issue for binary solutions):
+   9,855 two-body orbits (take the `tables/nss_two_body_orbit.parquet` row with `adopted_in_gaia_source`) and 49,240
+   JerkColour accelerations (take the star's own `tables/nss_acceleration_astro.parquet` row). The dynamics table and
+   the publication catalogue already do this (`astrometry_source`).
 2. **RUWE is null for ~155k stars** whose astrometry comes from a binary or source-environment solution.
    Don't use `ruwe` alone as a quality cut.
 3. **595 counterparts are not in ESA's `gaia_source`** (DR4 duplicate pairs, likely binaries): our `gaia_source`
@@ -110,8 +120,9 @@ stars that have rows in them: join those with "All from 1".
    ([docs/galah_position_issue.md](docs/galah_position_issue.md)), plus 7 single stars. Use `ra_gaia_dr4` /
    `dec_gaia_dr4` (match table) or `ra` / `dec` in the dynamics table. `star_note` says what is wrong for each.
 13. **GALAH allstar's `parallax` is zero-point corrected.** It is raw Gaia DR3 + a median 0.034 mas (5–95%: 0.009–0.044),
-   consistent with the Lindegren et al. (2021) correction; GALAH's G, BP-RP and RUWE are raw DR3. Our DR4 parallaxes are
-   ESA's, uncorrected, so the publication catalogue's `parallax` (DR4) replaces a corrected value with an uncorrected one.
+   consistent with the Lindegren et al. (2021) correction; GALAH's G, BP-RP and RUWE are raw DR3. The publication
+   catalogue's `parallax` is therefore the corrected DR4 value (`parallax_corrected`), with ESA's raw value in
+   `parallax_raw_gaia_dr4` and the bias in `tentative_parallax_bias`; the validation table compares corrected with corrected.
    Raw DR4 − raw DR3 parallax is −0.038 mas (median; G +0.017 mag, BP-RP +0.007 mag):
    [reports/validation/README.md](reports/validation/README.md#gaia-dr3-vs-gaia-dr4-g-bp-rp-ruwe-parallax).
 14. **GALAH's G, BP-RP and parallax come from Gaia DR3 (parallax corrected, item 13).** Where DR3 and DR4 parallaxes disagree, DR3 is usually the poor one
@@ -200,9 +211,10 @@ the job scripts; `docs/STATUS.md` the run log; `docs/schema.md` every column (`s
   check `nb_astrometric_params` / `nb_in_gaia_source` in the blends table.
 - **One-to-many tables** keep all rows. Flags: `vari_classifier_result.is_primary` (the `Ovr` classifier row)
   and `nss_two_body_orbit.adopted_in_gaia_source` (the solution whose astrometry gaia_source uses).
-- **Missing gaia_source astrometry (DR4 known issue):** for `OrbitalPoorlyConstrained` and `AstroSpectroSB2`
-  solutions gaia_source has no parallax / proper motion (9,855 GALAH stars); take them from the
-  `adopted_in_gaia_source` row of `nss_two_body_orbit`. https://www.cosmos.esa.int/web/gaia/dr4-known-issues
+- **Missing gaia_source astrometry (DR4 known issue):** for `JerkColour`, `OrbitalPoorlyConstrained` and
+  `AstroSpectroSB2` solutions gaia_source has no parallax / proper motion (59,095 GALAH stars); take them from the
+  star's JerkColour row of `nss_acceleration_astro` (49,240) or the `adopted_in_gaia_source` row of
+  `nss_two_body_orbit` (9,855). https://www.cosmos.esa.int/web/gaia/dr4-known-issues
 - **RUWE** is null in gaia_source when the astrometry comes from a non-single-star or source-environment
   solution (~155k matched stars): do not use `ruwe` alone as a quality cut.
 - **Not every counterpart is in gaia_source or all_source.** 595 are DR4 duplicate pairs present only in

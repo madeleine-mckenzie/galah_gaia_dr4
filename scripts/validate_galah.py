@@ -7,7 +7,8 @@ galah_catalogues.py) and its DR4 counterpart in a products directory (match + dy
          rv_galah_variable: the GALAH RVs vary between exposures. dr4_binary: dynamics n_binary_evidence > 0.
   signal galah_snr_resid: log10 SNR + 0.2 G of the allstar spectrum relative to its field's median (descriptive);
          galah_possibly_no_light: GALAH 'no analysis results' AND SNR >= 10x below field mates.
-  plx    GALAH allstar parallax (Gaia DR3) vs the DR4 counterpart's parallax. plx_bad.
+  plx    GALAH allstar parallax (Gaia DR3, zero-point corrected) vs the DR4 counterpart's corrected parallax
+         (dynamics parallax_corrected). plx_bad.
   mag    V estimated from GALAH G and BP-RP (Riello et al. 2021); too_faint: the best DR4 G (g_gaia_dr4 of the match
          table) fainter than g_too_faint and than GALAH G by g_too_faint_dg.
   hrd    GALAH logg vs M_G from the DR4 parallax: hrd_bad (giant/dwarf mismatch).
@@ -51,9 +52,11 @@ def main():
     rvc = ["radial_velocity_gaia_dr4", "radial_velocity_error_gaia_dr4", "rv_source_gaia_dr4"]
     if rvc[0] not in pq.read_schema(dfile).names:   # products from before the 2026-12-05 renames
         rvc = ["radial_velocity", "radial_velocity_error", "rv_source"]
-    dyn = upgrade_columns(read_parquet_pd(dfile, ["sobject_id"] + rvc + ["parallax", "parallax_error", "n_binary_evidence",
+    # parallax: zero-point corrected (parallax - tentative_parallax_bias), like GALAH's DR3 parallax it is compared with
+    pcol = "parallax_corrected" if "parallax_corrected" in pq.read_schema(dfile).names else "parallax"
+    dyn = upgrade_columns(read_parquet_pd(dfile, ["sobject_id"] + rvc + [pcol, "parallax_error", "n_binary_evidence",
                                                                         "binary_evidence", "possible_blend", "rv_chisq_pvalue",
-                                                                        "rv_renormalised_gof"]))
+                                                                        "rv_renormalised_gof"]).rename(columns={pcol: "parallax"}))
     if "g_gaia_dr4" not in m:   # old products: the best G was G(GALAH) - g_diff_galah_minus_dr4_any
         m["g_gaia_dr4"] = m.phot_g_mean_mag - pd.to_numeric(m.g_diff_galah_minus_dr4_any).astype(float)
     if "phot_g_mean_mag_gaia_dr3" in m:

@@ -332,7 +332,8 @@ def main():
               and d.gaiadr4_source_id.isna().sum() == (~matched).sum())
         check("dynamics: VOTable header valid (TOPCAT)", votable_header_ok(pq.read_schema(df)))
         gsd = read_gaia_source_pd(tdir / "gaia_source.parquet", columns=["sobject_id", "parallax", "pmra", "pmdec",
-                              "radial_velocity", "pmra_pmdec_corr", "phot_g_mean_mag", "bp_rp"]).set_index("sobject_id")
+                              "radial_velocity", "pmra_pmdec_corr", "phot_g_mean_mag", "bp_rp", "astrometry_origin",
+                              "tentative_parallax_bias"]).set_index("sobject_id")
         x = d[d.astrometry_source == "gaia_source"]
         ok = all(np.array_equal(x[c].to_numpy(float), gsd.loc[x.index, c].to_numpy(float), equal_nan=True)
                  for c in ["parallax", "pmra", "pmdec", "pmra_pmdec_corr"])
@@ -345,6 +346,30 @@ def main():
               len(x) == len(nn.index.intersection(gsd.index[gsd.parallax.isna()]))   # 9,855 for GALAH DR4
               and len(x) > 0 and np.allclose(x.parallax.to_numpy(float), nn.loc[x.index, "parallax"].to_numpy(float))
               and gsd.loc[x.index, "parallax"].isna().all(), f"{len(x):,} stars")
+        ac = read_parquet_pd(tdir / "nss_acceleration_astro.parquet", columns=["sobject_id", "source_id", "solution_type",
+                             "parallax", "pmra", "pmdec"])
+        ac = ac[(ac.solution_type == "JerkColour")].merge(d[["gaiadr4_source_id"]].reset_index(), on="sobject_id")
+        ac = ac[ac.source_id.astype(np.int64) == ac.gaiadr4_source_id.astype(np.int64)].set_index("sobject_id")
+        x = d[d.astrometry_source == "nss_acceleration_astro"]
+        exp_a = gsd.index[gsd.parallax.isna() & (gsd.astrometry_origin == "nss_acceleration_astro")].intersection(ac.index)
+        check("dynamics: known-issue JerkColour stars take parallax/pm from their nss_acceleration_astro row",
+              x.index.sort_values().equals(exp_a.sort_values()) and len(x) > 0
+              and all(np.array_equal(x[c].to_numpy(float), ac.loc[x.index, c].to_numpy(float)) for c in ["parallax", "pmra", "pmdec"]),
+              f"{len(x):,} stars")
+        gap = d.index[d.gaiadr4_source_id.notna() & d.parallax.isna()]
+        nss_gap = gap.intersection(gsd.index[gsd.astrometry_origin.fillna("").str.startswith("nss_")])
+        check("dynamics: no matched star with an NSS astrometry origin is left without a parallax (DR4 known issue fully handled)",
+              len(nss_gap) == 0, f"{len(nss_gap)} left; matched without parallax: {len(gap)}")
+        ab = read_parquet_pd(tdir / "all_source_astrometry.parquet", columns=["sobject_id", "source_id", "tentative_parallax_bias"])
+        ab = ab.merge(d[["gaiadr4_source_id"]].reset_index(), on="sobject_id")
+        ab = ab[ab.source_id.astype(np.int64) == ab.gaiadr4_source_id.astype(np.int64)].drop_duplicates("sobject_id").set_index("sobject_id")
+        eb = gsd.tentative_parallax_bias.reindex(d.index).astype(float)
+        eb = eb.where(eb.notna(), ab.tentative_parallax_bias.reindex(d.index).astype(float)).where(d.parallax.notna())
+        check("dynamics: tentative_parallax_bias from gaia_source else all_source_astrometry; parallax_corrected = parallax - bias",
+              np.array_equal(d.tentative_parallax_bias.to_numpy(float), eb.to_numpy(float), equal_nan=True)
+              and np.allclose(d.parallax_corrected.to_numpy(float), (d.parallax - d.tentative_parallax_bias).to_numpy(float),
+                              rtol=0, atol=1e-12, equal_nan=True),
+              f"bias for {int(d.tentative_parallax_bias.notna().sum()):,} of {int(d.parallax.notna().sum()):,} parallaxes")
         esa = d.index.isin(gsd.index)
         ok = all(np.array_equal(d.loc[esa, f"raw_{c}"].to_numpy(float), gsd.loc[d.index[esa], c].to_numpy(float), equal_nan=True)
                  for c in ["phot_g_mean_mag", "bp_rp", "radial_velocity"]) \
@@ -371,7 +396,7 @@ def main():
     sys.exit(0 if all(results) else 1)
 
 
-SWAPPED = {"phot_g_mean_mag": "g_gaia_dr4", "bp_rp": "bp_rp_gaia_dr4", "parallax": "parallax",
+SWAPPED = {"phot_g_mean_mag": "g_gaia_dr4", "bp_rp": "bp_rp_gaia_dr4", "parallax": "parallax_corrected",
            "parallax_error": "parallax_error", "ruwe": "ruwe", "rv_gaia_dr4": "radial_velocity_gaia_dr4",
            "e_rv_gaia_dr4": "radial_velocity_error_gaia_dr4"}
 GALAH_DR3_NAME = {"rv_gaia_dr4": "rv_gaia_dr3", "e_rv_gaia_dr4": "e_rv_gaia_dr3"}
@@ -416,6 +441,11 @@ def check_publication(cfg, pf, dynf, fits_path=None):
         check("publication: gaiadr4_source_id and swapped columns equal the dynamics table's DR4 values",
               idok and not ok_dyn, f"differ: {ok_dyn}" if ok_dyn else ", ".join(SWAPPED))
         check("publication: swapped columns do not hold GALAH's Gaia DR3 values", not same_dr3, str(same_dr3))
+        rp = read_parquet_pd(dynf, ["sobject_id", "parallax", "tentative_parallax_bias"]).set_index("sobject_id").loc[t["sobject_id"].to_numpy()]
+        check("publication: parallax_raw_gaia_dr4 is ESA's raw parallax and tentative_parallax_bias is carried",
+              np.array_equal(t["parallax_raw_gaia_dr4"].to_numpy(zero_copy_only=False).astype(float), rp.parallax.to_numpy(float), equal_nan=True)
+              and np.array_equal(t["tentative_parallax_bias"].to_numpy(zero_copy_only=False).astype(float),
+                                 rp.tentative_parallax_bias.to_numpy(float), equal_nan=True))
         if fits_path is not None and pathlib.Path(fits_path).exists():
             with F.open(fits_path, memmap=True) as fh:
                 fd = fh[1].data

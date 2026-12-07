@@ -9,7 +9,9 @@ Columns, in order:
        phot_g_mean_mag, bp_rp, ruwe,   Gaia DR4 values replacing GALAH's Gaia DR3 values (same names). G and BP-RP:
        parallax, parallax_error        the dynamics table's best values g_gaia_dr4 / bp_rp_gaia_dr4 (the brighter
                                        entry when DR4 published the star twice); photometry_source_gaia_dr4 is
-                                       inserted after bp_rp. Parallax as in the dynamics table (astrometry_source).
+                                       inserted after bp_rp. Parallax: the dynamics table's parallax_corrected
+                                       (ESA parallax - tentative_parallax_bias), zero-point corrected as GALAH's DR3
+                                       parallax was; ESA's raw value is parallax_raw_gaia_dr4 (astrometry_source).
        rv_gaia_dr3, e_rv_gaia_dr3  ->  rv_gaia_dr4, e_rv_gaia_dr4 (dynamics radial_velocity_gaia_dr4; rv_source_gaia_dr4
                                        says where it came from)
      ESA's raw gaia_source G / BP-RP / RV (raw_*) are in the dynamics table only.
@@ -33,7 +35,7 @@ SWAP = {  # allstar column -> (dynamics column, new name, unit, description <= 6
     "phot_g_mean_mag": ("g_gaia_dr4", "phot_g_mean_mag", "mag", "Gaia DR4 G magnitude (see photometry_source_gaia_dr4)"),
     "bp_rp": ("bp_rp_gaia_dr4", "bp_rp", "mag", "Gaia DR4 BP-RP colour (see photometry_source_gaia_dr4)"),
     "ruwe": ("ruwe", "ruwe", None, "Gaia DR4 renormalised unit weight error"),
-    "parallax": ("parallax", "parallax", "mas", "Gaia DR4 parallax (see astrometry_source)"),
+    "parallax": ("parallax_corrected", "parallax", "mas", "Gaia DR4 parallax minus tentative_parallax_bias (corrected)"),
     "parallax_error": ("parallax_error", "parallax_error", "mas", "Gaia DR4 parallax error"),
     "rv_gaia_dr3": ("radial_velocity_gaia_dr4", "rv_gaia_dr4", "km/s", "Gaia DR4 radial velocity (see rv_source_gaia_dr4)"),
     "e_rv_gaia_dr3": ("radial_velocity_error_gaia_dr4", "e_rv_gaia_dr4", "km/s", "Gaia DR4 radial velocity error"),
@@ -43,7 +45,8 @@ GALAH_DR3_DERIVED = ["logg", "e_logg", "mass", "age", "lbol", "r_med", "r_lo", "
 DYN_SKIP = {"sobject_id", "tmass_id", "gaiadr3_source_id", "gaiadr4_source_id", "match_method", "photometry_source_gaia_dr4",
             "raw_phot_g_mean_mag", "raw_bp_rp", "raw_radial_velocity", "raw_radial_velocity_error",
             *[v[0] for v in SWAP.values()]}
-DYN_RENAME = {"ra": "ra_gaia_dr4", "dec": "dec_gaia_dr4", "ra_error": "ra_error_gaia_dr4", "dec_error": "dec_error_gaia_dr4"}
+DYN_RENAME = {"ra": "ra_gaia_dr4", "dec": "dec_gaia_dr4", "ra_error": "ra_error_gaia_dr4", "dec_error": "dec_error_gaia_dr4",
+              "parallax": "parallax_raw_gaia_dr4"}   # ESA's uncorrected value; `parallax` is corrected, as GALAH's was
 
 
 def vot_meta(schema):
